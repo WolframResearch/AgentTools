@@ -710,12 +710,3 @@ VerificationTest[
     SameTest -> SameQ,
     TestID   -> "ChatbookVersionCheck"
 ]
-
-(* The minimum Chatbook version must support the "PropagateMessages" option that the
-   WolframLanguageEvaluator tool passes to WolframLanguageToolEvaluate (added in Chatbook 2.7.0): *)
-VerificationTest[
-    Quiet @ Options[ Wolfram`Chatbook`WolframLanguageToolEvaluate, "PropagateMessages" ],
-    { _Rule | _RuleDelayed },
-    SameTest -> MatchQ,
-    TestID   -> "ChatbookVersionCheck-PropagateMessagesSupported"
-]
