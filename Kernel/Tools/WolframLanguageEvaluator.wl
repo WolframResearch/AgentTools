@@ -169,7 +169,10 @@ evaluateWolframLanguage0 // endDefinition;
    here: it becomes the "Line" option, which gives the line number of the first input. Chatbook's own
    per-kernel cloud line counter is seeded with it too, because before Chatbook 2.7.28 the option never
    reaches the cloud evaluator kernel that produces the label (see Cloud Sessions). The counter is then
-   advanced past every input the code contained (see Line Numbers). *)
+   advanced past every input the code contained (see Line Numbers).
+   "PropagateMessages" -> True makes Chatbook versions before WolframResearch/Chatbook#1960 report only the messages
+   that are printed (it also prints them in this kernel). Later versions do that without it and ignore the option, so
+   it can be removed once $minimumChatbookVersion has that change. *)
 chatbookToolEvaluate // beginDefinition;
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)

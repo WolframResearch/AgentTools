@@ -541,9 +541,9 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*Messages*)
 
-(* Messages issued during evaluation are captured in the tool result text. With "PropagateMessages" -> True,
-   they also fire normally at top level (where StartMCPServer handles them when running as a server), which
-   is why this test declares First::nofirst as an expected message. *)
+(* Messages issued during evaluation are captured in the tool result text. They are not quiet outside of the
+   evaluation either, which is why this test declares First::nofirst as an expected message. (Chatbook versions
+   before WolframResearch/Chatbook#1960 also print them at top level, because of "PropagateMessages" -> True.) *)
 VerificationTest[
     $evalResultMsg1 = $evaluatorTool[ <| "code" -> "First[{}]" |> ],
     _String | _Association,
@@ -579,8 +579,9 @@ VerificationTest[
 ]
 
 (* Messages that internal kernel code issues and suppresses during evaluation (e.g. inside FullSimplify)
-   were previously misreported in tool results as false "-- Message text not found --" entries.
-   "PropagateMessages" -> True makes the sandbox report only messages that actually surface: *)
+   were previously misreported in tool results as false "-- Message text not found --" entries. Chatbook reports
+   only the messages that are printed (versions before WolframResearch/Chatbook#1960 need "PropagateMessages" -> True
+   for this): *)
 VerificationTest[
     $evalResultMsg2 = extractToolText @ $evaluatorTool[
         <|
