@@ -8,7 +8,7 @@ $stdOut = First @ Streams[ "stdout" ];
 SetOptions[ $stdOut, PageWidth -> Infinity ];
 
 $inputFileName    = $InputFileName;
-$pacletDir        = DirectoryName[ $inputFileName, 2 ];
+$pacletDir        = FileNameDrop[ $inputFileName, -2 ];
 $paths            = $CommandLine[[ -3 ]];
 $timeConstraint   = $CommandLine[[ -2 ]];
 $memoryConstraint = $CommandLine[[ -1 ]];
@@ -20,7 +20,7 @@ If[ ! StringMatchQ[ $timeConstraint  , "Infinity"|NumberString ], Exit[ 1 ] ];
 If[ ! StringMatchQ[ $memoryConstraint, "Infinity"|NumberString ], Exit[ 1 ] ];
 (* :!CodeAnalysis::EndBlock:: *)
 
-PacletDirectoryLoad @ DirectoryName[ $inputFileName, 2 ];
+PacletDirectoryLoad @ $pacletDir;
 << Wolfram`AgentTools`;
 
 markdown = Wolfram`AgentTools`TestReportToolFunction[
