@@ -19,6 +19,8 @@ PacletDirectoryLoad[ "path/to/AgentTools" ];
 Get[ "Wolfram`AgentTools`" ]
 ```
 
+Don't end the directory with a path separator (`"path/to/AgentTools/"`, or the result of `DirectoryName[ file, 2 ]`). Because of a PacletManager bug, `PacletDirectoryLoad` then saves the checkout's loading data (for AgentTools, its symbol declarations) in the paclet manager's startup data, and every new kernel of that Wolfram version keeps it until `PacletDataRebuild[ ]` is evaluated in a new kernel. Use `FileNameDrop[ file, -2 ]` to get the repository directory from a file in it.
+
 Note: This is not necessary for the TestReport tool, since the tests load the paclet automatically.
 
 You should use the SymbolDefinition tool to investigate symbols rather than use things like `DownValues`, `Definition`, etc. It runs in the same kernel as the WolframLanguageEvaluator tool, so it will have access to the same definitions.

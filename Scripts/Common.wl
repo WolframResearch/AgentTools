@@ -36,7 +36,7 @@ $messageNumber        = 0;
 $messageHistory       = <| |>;
 $stackHistory         = <| |>;
 $inputFileName        = cFile @ Replace[ $InputFileName, "" :> NotebookFileName[ ] ];
-$pacletDir            = cDir @ DirectoryName[ $inputFileName, 2 ];
+$pacletDir            = cDir @ FileNameDrop[ $inputFileName, -2 ];
 $scriptDir            = DirectoryName @ $inputFileName;
 
 Internal`AddHandler[ "Message", messageHandler ];
@@ -467,7 +467,7 @@ Print[ "Definition Notebook: ", $defNB ];
 
 cicd`ScriptConfirmBy[ PacletDirectoryLoad @ $pacletDir, MemberQ @ $pacletDir ];
 cicd`ScriptConfirmAssert[
-    StringStartsQ[ FindFile[ "Wolfram`AgentTools`" ], $pacletDir ],
+    StringStartsQ[ FindFile[ "Wolfram`AgentTools`" ], $pacletDir <> $PathnameSeparator ],
     TemplateApply[
         "AgentTools context points to \"`1`\" which is not contained in the expected paclet directory \"`2`\".",
         { FindFile[ "Wolfram`AgentTools`" ], $pacletDir }
