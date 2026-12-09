@@ -444,6 +444,10 @@ VerificationTest[
             "\n",
             "[mcp_servers.Other]\n",
             "command = \"other\"\n",
+            "cwd = \"/tmp\"\n",
+            "\n",
+            "[mcp_servers.Other.tools.search]\n",
+            "approval_mode = \"approve\"\n",
             "\n",
             "[profiles.default]\n",
             "model = \"o3\"\n"
@@ -456,10 +460,19 @@ VerificationTest[
 ]
 
 VerificationTest[
+    (* The other server keeps all of its keys, not just command/args/env/enabled *)
     With[ { data = Import[ removeCodexFile, "TOML" ] },
-        { Keys @ data[ "mcp_servers" ], data[ "mcp_servers", "Other", "command" ], data[ "profiles", "default", "model" ] }
+        {
+            Keys @ data[ "mcp_servers" ],
+            data[ "mcp_servers", "Other" ],
+            data[ "profiles", "default", "model" ]
+        }
     ],
-    { { "Other" }, "other", "o3" },
+    {
+        { "Other" },
+        <| "command" -> "other", "cwd" -> "/tmp", "tools" -> <| "search" -> <| "approval_mode" -> "approve" |> |> |>,
+        "o3"
+    },
     SameTest -> Equal,
     TestID   -> "RemoveMCPConfigEntry-Codex-Content"
 ]

@@ -1191,8 +1191,8 @@ VerificationTest[
 VerificationTest[
     codexConfigFile = testTOMLFile[ ];
     Module[ { stream },
-        stream = OpenWrite @ First @ codexConfigFile;
-        WriteString[ stream, "profile = \"d\\u00E9veloppement\"\n\n[profiles.\"d\\u00E9veloppement\"]\nmodel = \"o3\"\n" ];
+        stream = OpenWrite[ First @ codexConfigFile, CharacterEncoding -> "UTF-8" ];
+        WriteString[ stream, "profile = \"d\[EAcute]veloppement\"\n\n[profiles.\"d\[EAcute]veloppement\"]\nmodel = \"o3\"\n" ];
         Close @ stream
     ];
     InstallMCPServer[ codexConfigFile, "WolframLanguage", "VerifyLLMKit" -> False ],
@@ -1220,6 +1220,51 @@ VerificationTest[
     { Null },
     SameTest -> MatchQ,
     TestID   -> "InstallMCPServer-Codex-NonASCIIKeys-Cleanup"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Multi-Line Strings (Codex)*)
+(* By default the built-in export writes a value with a newline as '''...''' even when it contains ''', which is
+   invalid TOML, and drops a leading newline *)
+VerificationTest[
+    codexConfigFile = testTOMLFile[ ];
+    Module[ { stream },
+        stream = OpenWrite @ First @ codexConfigFile;
+        WriteString[
+            stream,
+            StringJoin[
+                "developer_instructions = \"\"\"\n",
+                "Use docstrings like:\n",
+                "'''\n",
+                "Summary line.\n",
+                "'''\n",
+                "\"\"\"\n",
+                "leading = \"\\nindented\"\n"
+            ]
+        ];
+        Close @ stream
+    ];
+    InstallMCPServer[ codexConfigFile, "WolframLanguage", "VerifyLLMKit" -> False ],
+    _Success,
+    SameTest -> MatchQ,
+    TestID   -> "InstallMCPServer-Codex-MultiLineStrings"
+]
+
+VerificationTest[
+    With[ { data = Import[ codexConfigFile, "TOML" ] },
+        { data[ "developer_instructions" ], data[ "leading" ], KeyExistsQ[ data[ "mcp_servers" ], "Wolfram" ] }
+    ],
+    { "Use docstrings like:\n'''\nSummary line.\n'''\n", "\nindented", True },
+    SameTest -> Equal,
+    TestID   -> "InstallMCPServer-Codex-VerifyMultiLineStrings"
+]
+
+VerificationTest[
+    cleanupTestFiles[ codexConfigFile ],
+    { Null },
+    SameTest -> MatchQ,
+    TestID   -> "InstallMCPServer-Codex-MultiLineStrings-Cleanup"
 ]
 
 (* ::**************************************************************************************************************:: *)

@@ -1415,11 +1415,17 @@ readExistingCodexConfig // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*exportCodexConfig*)
-(* Writes a whole Codex config.toml. The built-in TOML export doesn't keep comments or the original key order. By default
-   it also writes keys like "d\[EAcute]veloppement" as bare keys, which TOML only allows for ASCII letters, digits, "_"
-   and "-", so Codex couldn't read the file. Escaping all non-ASCII characters makes it quote such keys. *)
+(* Writes a whole Codex config.toml. The built-in TOML export doesn't keep comments or the original key order. Its
+   defaults also write invalid TOML that Codex can't read, so two of them are turned off:
+   - "AllowUnicodeStrings": keys like "d\[EAcute]veloppement" are written bare, but TOML only allows ASCII letters,
+     digits, "_" and "-" there. Escaping all non-ASCII characters makes it quote such keys.
+   - "AllowMultiLineStrings": a value containing a newline is written as '''...''' even if it also contains ''', and
+     a leading newline is lost. Values are written as single-line strings with "\n" escapes instead. *)
 exportCodexConfig // beginDefinition;
-exportCodexConfig[ file_, data_Association ] := Export[ file, data, "TOML", "AllowUnicodeStrings" -> False ];
+
+exportCodexConfig[ file_, data_Association ] :=
+    Export[ file, data, "TOML", "AllowUnicodeStrings" -> False, "AllowMultiLineStrings" -> False ];
+
 exportCodexConfig // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
