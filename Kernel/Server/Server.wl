@@ -39,8 +39,17 @@ BeginPackage[ "Wolfram`AgentTools`Server`" ];
 (* The JSON-RPC -32603 response that every transport sends when handling a request fails: defined in Shared.wl. *)
 `internalErrorResponse;
 
+(* The parts of tools/call and prompts/get that the socket transport (Socket.wl) runs separately, since it hands the
+   evaluation of the tool or prompt to the caller's evaluation function: defined in Shared.wl. *)
+`promptCallResult;
+`promptContentExpression;
+`toolCallLicense;
+`toolCallResult;
+
 (* Modern (2026-07-28 and later) request handling: defined in Shared.wl and also used by the HTTP transports (HTTP.wl)
-   to validate a request and choose the HTTP status before dispatching it. *)
+   to validate a request and choose the HTTP status before dispatching it, and by the socket transport (Socket.wl) to
+   complete the responses to the calls it answers later (completeModernResponse). *)
+`completeModernResponse;
 `modernRequestError;
 `modernRequestQ;
 `requestMetaValue;

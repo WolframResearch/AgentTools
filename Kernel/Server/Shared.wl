@@ -798,19 +798,56 @@ getPrompt // beginDefinition;
 getPrompt[ msg_, req_ ] := getPrompt[ msg, req, $promptLookup ];
 
 getPrompt[ msg_Association, req_Association, prompts_Association ] := Enclose[
-    Module[ { params, name, arguments, promptData, content, messages },
+    Module[ { params, name, arguments, promptData },
         params = ConfirmBy[ Lookup[ msg, "params" ], AssociationQ, "Parameters" ];
         name = ConfirmBy[ Lookup[ params, "name" ], StringQ, "Name" ];
         arguments = ConfirmBy[ Lookup[ params, "arguments", <| |> ], AssociationQ, "Arguments" ];
         promptData = ConfirmBy[ Lookup[ prompts, name ], AssociationQ, "PromptData" ];
-        content = makePromptContent[ promptData, arguments ];
-        messages = { <| "role" -> "user", "content" -> content |> };
-        <| "messages" -> messages |>
+        promptMessages @ makePromptContent[ promptData, arguments ]
     ],
     throwInternalFailure
 ];
 
 getPrompt // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*promptMessages*)
+promptMessages // beginDefinition;
+promptMessages[ content_Association ] := <| "messages" -> { <| "role" -> "user", "content" -> content |> } |>;
+promptMessages // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*promptContentExpression*)
+(* The evaluation that makes a prompt's content from its arguments (the user code of the prompt, if any), held: a
+   function prompt's function applied to the arguments, a template applied to them, or the static content itself.
+   promptCallResult turns the value of this expression into the result of prompts/get. Used by the socket transport,
+   which evaluates prompts separately (see Socket.wl); makePromptContent does both steps at once. *)
+promptContentExpression // beginDefinition;
+
+promptContentExpression[ KeyValuePattern @ { "Type" -> "Function", "Content" -> func_ }, arguments_ ] :=
+    HoldCompleteForm[ func @ arguments ];
+
+promptContentExpression[ KeyValuePattern[ "Content" -> template_TemplateObject ], arguments_Association ] :=
+    HoldCompleteForm[ TemplateApply[ template, arguments ] ];
+
+promptContentExpression[ KeyValuePattern[ "Content" -> content_ ], _ ] :=
+    HoldCompleteForm @ content;
+
+promptContentExpression // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*promptCallResult*)
+(* The result of a prompts/get request from the value of the prompt's content expression (see promptContentExpression).
+   A failure (e.g. of a function prompt) is shown as an error text, as in catchPromptFunction. *)
+promptCallResult // beginDefinition;
+
+promptCallResult[ content_, arguments_ ] :=
+    promptMessages @ makePromptContent[ If[ FailureQ @ content, formatPromptError @ content, content ], arguments ];
+
+promptCallResult // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1052,7 +1089,7 @@ resultToContent // endDefinition;
 evaluateTool // beginDefinition;
 
 evaluateTool[ msg_, req_ ] := Enclose[
-    Catch @ Module[ { params, toolName, args, license, tool, result, content, toolResultAssoc },
+    Catch @ Module[ { params, toolName, args, license, tool, result },
         Quiet @ TaskRemove @ $warmupTask; (* We're in a tool call, so it no longer makes sense to warm up tools *)
         writeLog[ "ToolCall" -> msg ];
         params = ConfirmBy[ Lookup[ msg, "params", <| |> ], AssociationQ ];
@@ -1062,7 +1099,7 @@ evaluateTool[ msg_, req_ ] := Enclose[
         (* The standalone MCP server's time-limited license (read again on every call) applies to every tool except
            WolframLicenseStatus: once it has expired, the requested tool is not run and the call returns the expiration
            message as an error (see Tools/LicenseStatus.wl) *)
-        license = If[ toolName === $licenseToolName, None, licenseStatus[ ] ];
+        license = toolCallLicense @ toolName;
         If[ MatchQ[ license, KeyValuePattern[ "Expired" -> True ] ],
             Throw @ <| "content" -> { <| "type" -> "text", "text" -> license[ "Message" ] |> }, "isError" -> True |>
         ];
@@ -1078,6 +1115,32 @@ evaluateTool[ msg_, req_ ] := Enclose[
 
         result = stealthCatchTop @ tool @ args;
 
+        toolCallResult[ result, license ]
+    ],
+    throwInternalFailure
+];
+
+evaluateTool // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*toolCallLicense*)
+(* The status of the standalone MCP server's time-limited license that applies to a call of the named tool: None for the
+   WolframLicenseStatus tool itself, and for servers without such a license. *)
+toolCallLicense // beginDefinition;
+toolCallLicense[ toolName_ ] := If[ toolName === $licenseToolName, None, licenseStatus[ ] ];
+toolCallLicense // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*toolCallResult*)
+(* The result of a tools/call request from the value that the tool returned (a failure is an error result) and the
+   license status that applies to the call (see toolCallLicense). Also used by the socket transport, which evaluates
+   tools separately (see Socket.wl). *)
+toolCallResult // beginDefinition;
+
+toolCallResult[ result_, license_ ] := Enclose[
+    Module[ { content, toolResultAssoc },
         content = Which[
             (* Structured result with Content key (from WolframLanguageEvaluator) *)
             AssociationQ @ result && KeyExistsQ[ result, "Content" ],
@@ -1112,7 +1175,7 @@ evaluateTool[ msg_, req_ ] := Enclose[
     throwInternalFailure
 ];
 
-evaluateTool // endDefinition;
+toolCallResult // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

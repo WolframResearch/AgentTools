@@ -93,6 +93,25 @@ socketTestRequest[ server_, body_String, opts: OptionsPattern[ ] ] :=
         Join[ StringToByteArray[ head, "ISO8859-1" ], bytes ]
     ];
 
+(* A modern (2026-07-28) request: its body carries the protocol version and the client's capabilities in _meta, and its
+   headers mirror the body (see docs/protocol-versions.md). *)
+socketTestModernBody[ method_String, id_, params_: <| |> ] := socketTestBody[
+    method,
+    id,
+    <|
+        params,
+        "_meta" -> <|
+            "io.modelcontextprotocol/protocolVersion"    -> "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities" -> <| |>
+        |>
+    |>
+];
+
+socketTestModernHeaders[ method_String, name_: None ] := DeleteCases[
+    { "MCP-Protocol-Version" -> "2026-07-28", "Mcp-Method" -> method, "Mcp-Name" -> name },
+    _ -> None
+];
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Clients*)
@@ -163,6 +182,11 @@ socketTestStatus[ server_, body_String, opts: OptionsPattern[ socketTestRequest 
 
 socketTestJSON[ server_, body_String, opts: OptionsPattern[ socketTestRequest ] ] :=
     Replace[ socketTestExchange[ server, body, opts ], r_Association :> r[ "JSON" ] ];
+
+(* What the default evaluation function does, for the tests whose evaluation function only stores the calls: evaluates
+   a call's expression here and answers the call with its value. *)
+socketTestRun[ info_Association ] :=
+    info[ "ResponseFunction" ][ CheckAbort[ ReleaseHold @ info[ "EvaluationExpression" ], $Aborted ] ];
 
 (* Polls a condition while handlers and tasks run. *)
 socketTestEventually[ condition_, timeout_: 5 ] :=
@@ -315,6 +339,44 @@ VerificationTest[
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Pure Functions*)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*promptContentExpression*)
+(* The evaluation expression of prompts/get (see Shared.wl): a function prompt's function applied to the arguments, a
+   template applied to them, or the static content; promptCallResult makes the result from its value. *)
+VerificationTest[
+    With[ { f = StringJoin[ "Hi ", #name ] &, template = StringTemplate[ "Hi `name`" ], args = <| "name" -> "you" |> },
+        {
+            Wolfram`AgentTools`Server`promptContentExpression[ <| "Type" -> "Function", "Content" -> f |>, args ],
+            Wolfram`AgentTools`Server`promptContentExpression[ <| "Type" -> "Text", "Content" -> template |>, args ],
+            Wolfram`AgentTools`Server`promptContentExpression[ <| "Type" -> "Text", "Content" -> "Hello!" |>, args ],
+            Wolfram`AgentTools`Server`promptCallResult[
+                ReleaseHold @ Wolfram`AgentTools`Server`promptContentExpression[ <| "Type" -> "Function", "Content" -> f |>, args ],
+                args
+            ],
+            Wolfram`AgentTools`Server`promptCallResult[ Failure[ "Oops", <| "MessageTemplate" -> "No." |> ], args ]
+        }
+    ],
+    {
+        HoldCompleteForm[ (StringJoin[ "Hi ", #name ] &)[ KeyValuePattern[ "name" -> "you" ] ] ],
+        HoldCompleteForm[ TemplateApply[ _TemplateObject, KeyValuePattern[ "name" -> "you" ] ] ],
+        HoldCompleteForm[ "Hello!" ],
+        <| "messages" -> { <| "role" -> "user", "content" -> <| "type" -> "text", "text" -> "Hi you" |> |> } |>,
+        <| "messages" -> { <| "role" -> "user", "content" -> <| "type" -> "text", "text" -> "[Error] No." |> |> } |>
+    },
+    SameTest -> MatchQ,
+    TestID   -> "PromptContentExpression"
+]
+
+(* The default evaluation function evaluates prompts quietly, as the stdio server does (catchPromptFunction). *)
+VerificationTest[
+    With[ { server = <| "Server" -> None, "State" -> <| |> |>, noisy = HoldCompleteForm[ Message[ General::socketTestNoisy ]; "ok" ] },
+        Wolfram`AgentTools`Server`Socket`Private`evaluateSocketExpression[ server, "prompts/get", noisy ]
+    ],
+    "ok",
+    TestID -> "DefaultEvaluation-QuietPrompts"
+]
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -1123,7 +1185,7 @@ VerificationTest[
                 "Location"     -> None,
                 "LLMEvaluator" -> <| "Tools" -> { LLMTool[ "Record", { "text" -> "String" }, (AppendTo[ ran, #text ]; "ok") & ] } |>
             |>,
-            "EvaluationFunction" -> Function[ { run, info }, calls++; run[ ] ]
+            "EvaluationFunction" -> Function[ info, calls++; socketTestRun @ info ]
         ];
         result = {
             socketTestStatus[ server, socketTestBody[ "tools/call", None, <| "name" -> "Record", "arguments" -> <| "text" -> "none" |> |> ] ],
@@ -1221,6 +1283,71 @@ VerificationTest[
     },
     SameTest -> MatchQ,
     TestID   -> "EventStreamOnly-Immediate"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Modern Protocol (2026-07-28)*)
+(* Modern requests are served statelessly, like in the cloud transport: their results have the fields of modern
+   results, and server/discover describes the server (without the MCP Apps extension, which the socket transport does not
+   support). *)
+VerificationTest[
+    {
+        socketTestJSON[ $socketServer, socketTestModernBody[ "server/discover", 1 ], "Headers" -> socketTestModernHeaders[ "server/discover" ] ][ "result" ],
+        socketTestJSON[ $socketServer, socketTestModernBody[ "tools/list", 2 ], "Headers" -> socketTestModernHeaders[ "tools/list" ] ][ "result" ]
+    },
+    {
+        KeyValuePattern @ {
+            "supportedVersions" -> { "2026-07-28", __String },
+            "capabilities"      -> <| "prompts" -> <| |>, "tools" -> <| |> |>,
+            "resultType"        -> "complete",
+            "_meta"             -> KeyValuePattern[ "io.modelcontextprotocol/serverInfo" -> KeyValuePattern[ "name" -> "SocketServerTest" ] ]
+        },
+        KeyValuePattern @ { "tools" -> { __Association }, "resultType" -> "complete", "ttlMs" -> _Integer, "cacheScope" -> "private" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Modern-Results"
+]
+
+(* A modern tools/call, which the default evaluation function answers at once. *)
+VerificationTest[
+    socketTestJSON[
+        $socketServer,
+        socketTestModernBody[ "tools/call", 3, <| "name" -> "Echo", "arguments" -> <| "text" -> "modern" |> |> ],
+        "Headers" -> socketTestModernHeaders[ "tools/call", "Echo" ]
+    ][ "result" ],
+    KeyValuePattern @ {
+        "content"    -> { <| "type" -> "text", "text" -> "modern" |> },
+        "isError"    -> False,
+        "resultType" -> "complete",
+        "_meta"      -> KeyValuePattern[ "io.modelcontextprotocol/serverInfo" -> KeyValuePattern[ "name" -> "SocketServerTest" ] ]
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Modern-ToolsCall"
+]
+
+(* Errors of modern requests: an unsupported version and headers that don't match the body get a 400, and a method that
+   the server does not implement gets its -32601 error with a 404. *)
+VerificationTest[
+    Module[ { exchange },
+        exchange = Function[ { body, headers },
+            With[ { response = socketTestExchange[ $socketServer, body, "Headers" -> headers ] },
+                { response[ "Status" ], response[ "JSON", "error", "code" ] }
+            ]
+        ];
+        {
+            exchange[
+                StringReplace[ socketTestModernBody[ "tools/list", 4 ], "2026-07-28" -> "2099-01-01" ],
+                { "MCP-Protocol-Version" -> "2099-01-01", "Mcp-Method" -> "tools/list" }
+            ],
+            exchange[ socketTestModernBody[ "tools/list", 5 ], socketTestModernHeaders[ "prompts/list" ] ],
+            exchange[ socketTestModernBody[ "tools/call", 6, <| "name" -> "Echo", "arguments" -> <| "text" -> "x" |> |> ], socketTestModernHeaders[ "tools/call", "Other" ] ],
+            exchange[ socketTestModernBody[ "subscriptions/listen", 7 ], socketTestModernHeaders[ "subscriptions/listen" ] ]
+        }
+    ],
+    { { 400, -32022 }, { 400, -32020 }, { 400, -32020 }, { 404, -32601 } },
+    SameTest -> MatchQ,
+    TestID   -> "Modern-Errors"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1458,20 +1585,21 @@ VerificationTest[
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Deferred Calls*)
-(* A server whose evaluation function only stores the calls, which the tests then run, reject or cancel. *)
+(* A server whose evaluation function only stores the calls, which the tests then answer (socketTestRun), reject or
+   cancel. *)
 VerificationTest[
     $socketDeferred = { };
     $socketDeferredServer = StartMCPSocketServer[
         $socketTestServerObject,
         "KeepAliveInterval"  -> 0.25,
-        "EvaluationFunction" -> Function[ { run, info }, AppendTo[ $socketDeferred, { run, info } ] ]
+        "EvaluationFunction" -> Function[ info, AppendTo[ $socketDeferred, info ] ]
     ],
     _MCPSocketServerObject,
     SameTest -> MatchQ,
     TestID   -> "Deferred-Start"
 ]
 
-(* tools/call: the event stream starts at once and is kept alive until run[] answers the call. *)
+(* tools/call: the event stream starts at once and is kept alive until the response function answers the call. *)
 VerificationTest[
     $socketClient = socketTestConnect @ $socketDeferredServer;
     socketTestSend[
@@ -1490,20 +1618,38 @@ VerificationTest[
 ]
 
 VerificationTest[
-    $socketDeferred[[ 1, 2 ]],
+    $socketDeferred[[ 1 ]],
     KeyValuePattern @ {
-        "Method"     -> "tools/call",
-        "Name"       -> "Echo",
-        "Arguments"  -> <| "text" -> "later" |>,
-        "RequestID"  -> 41,
-        "Token"      -> $socketDeferredServer[ "Token" ],
-        "Server"     -> $socketDeferredServer,
-        "ReceivedAt" -> _Real,
-        "Reject"     -> _Function,
-        "ActiveQ"    -> _Function
+        "EvaluationExpression" -> HoldCompleteForm[ _LLMTool[ KeyValuePattern[ "text" -> "later" ] ] ],
+        "ResponseFunction"     -> _Function,
+        "Method"               -> "tools/call",
+        "Name"                 -> "Echo",
+        "Arguments"            -> <| "text" -> "later" |>,
+        "Tool"                 -> _LLMTool,
+        "RequestID"            -> 41,
+        "Token"                -> $socketDeferredServer[ "Token" ],
+        "Server"               -> $socketDeferredServer,
+        "ReceivedAt"           -> _Real,
+        "Reject"               -> _Function,
+        "ActiveQ"              -> _Function
     },
     SameTest -> MatchQ,
     TestID   -> "Deferred-Information"
+]
+
+(* The expression is the server's own tool applied to the arguments, without any code of the server, so that it can be
+   evaluated anywhere. *)
+VerificationTest[
+    With[ { info = $socketDeferred[[ 1 ]] },
+        {
+            info[ "EvaluationExpression" ] === With[ { tool = info[ "Tool" ], args = <| "text" -> "later" |> }, HoldCompleteForm @ tool @ args ],
+            info[ "Tool" ][ "Name" ],
+            StringFreeQ[ ToString[ info[ "EvaluationExpression" ], InputForm ], "Wolfram`AgentTools" ]
+        }
+    ],
+    { True, "Echo", True },
+    SameTest -> MatchQ,
+    TestID   -> "Deferred-EvaluationExpression"
 ]
 
 (* Only the "Token" property and the evaluation function's information give the token. The object holds none (it ends up
@@ -1525,12 +1671,12 @@ VerificationTest[
 ]
 
 VerificationTest[
-    Module[ { run, info, active, result, response, again },
-        { run, info } = First @ $socketDeferred;
+    Module[ { info, active, result, response, again },
+        info     = First @ $socketDeferred;
         active   = info[ "ActiveQ" ][ ];
-        result   = run[ ];
+        result   = socketTestRun @ info;
         response = socketTestRead @ $socketClient;
-        again    = run[ ];
+        again    = socketTestRun @ info;
         {
             active,
             result,
@@ -1557,7 +1703,7 @@ VerificationTest[
         0
     },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-Run"
+    TestID   -> "Deferred-Respond"
 ]
 
 (* The connection can be used again after the event stream. *)
@@ -1583,7 +1729,7 @@ VerificationTest[
     {
         socketTestEventually[ Length @ $socketDeferred === 1 ],
         socketTestQuiet[ $socketClient, 0.75 ],
-        $socketDeferred[[ 1, 1 ]][ ][ "id" ],
+        socketTestRun[ $socketDeferred[[ 1 ]] ][ "id" ],
         With[ { response = socketTestRead @ $socketClient }, { response[ "Headers", "content-type" ], response[[ "JSON", "result", "content", 1, "text" ]] } ]
     },
     { True, "", 43, { "application/json", "json" } },
@@ -1600,10 +1746,10 @@ VerificationTest[
     ];
     socketTestEventually[ Length @ $socketDeferred === 1 ];
     {
-        $socketDeferred[[ 1, 2 ]][ "Reject" ][ "Not now." ],
+        $socketDeferred[[ 1 ]][ "Reject" ][ "Not now." ],
         socketTestRead[ $socketClient ][ "JSON" ],
-        $socketDeferred[[ 1, 1 ]][ ],
-        $socketDeferred[[ 1, 2 ]][ "ActiveQ" ][ ]
+        socketTestRun[ $socketDeferred[[ 1 ]] ],
+        $socketDeferred[[ 1 ]][ "ActiveQ" ][ ]
     },
     {
         <| "jsonrpc" -> "2.0", "id" -> 44, "result" -> <| "content" -> { <| "type" -> "text", "text" -> "Not now." |> }, "isError" -> True |> |>,
@@ -1619,7 +1765,7 @@ VerificationTest[
     $socketDeferred = { };
     socketTestSend[ $socketClient, socketTestRequest[ $socketDeferredServer, socketTestBody[ "prompts/get", 45, <| "name" -> "Greeting" |> ] ] ];
     socketTestEventually[ Length @ $socketDeferred === 1 ];
-    $socketDeferred[[ 1, 2 ]][ "Reject" ][ "No prompts today." ];
+    $socketDeferred[[ 1 ]][ "Reject" ][ "No prompts today." ];
     socketTestRead[ $socketClient ][ "JSON" ],
     <| "jsonrpc" -> "2.0", "id" -> 45, "error" -> <| "code" -> -32603, "message" -> "No prompts today." |> |>,
     SameTest -> MatchQ,
@@ -1630,32 +1776,49 @@ VerificationTest[
     $socketDeferred = { };
     socketTestSend[ $socketClient, socketTestRequest[ $socketDeferredServer, socketTestBody[ "prompts/get", 46, <| "name" -> "Greeting" |> ] ] ];
     socketTestEventually[ Length @ $socketDeferred === 1 ];
-    { $socketDeferred[[ 1, 2 ]][ "Method" ], $socketDeferred[[ 1, 1 ]][ ][[ "result", "messages", 1, "content", "text" ]], socketTestRead[ $socketClient ][[ "JSON", "result", "messages", 1, "content", "text" ]] },
-    { "prompts/get", "Hello!", "Hello!" },
+    {
+        $socketDeferred[[ 1 ]][[ { "Method", "Name", "Arguments", "EvaluationExpression" } ]],
+        $socketDeferred[[ 1 ]][ "Prompt" ],
+        socketTestRun[ $socketDeferred[[ 1 ]] ][[ "result", "messages", 1, "content", "text" ]],
+        socketTestRead[ $socketClient ][[ "JSON", "result", "messages", 1, "content", "text" ]]
+    },
+    {
+        <| "Method" -> "prompts/get", "Name" -> "Greeting", "Arguments" -> <| |>, "EvaluationExpression" -> HoldCompleteForm[ "Hello!" ] |>,
+        KeyValuePattern @ { "Name" -> "Greeting", "Content" -> "Hello!" },
+        "Hello!",
+        "Hello!"
+    },
     SameTest -> MatchQ,
     TestID   -> "Deferred-Prompt"
 ]
 
-(* An abort while the call evaluates gives an error result. *)
+(* The response function answers $Aborted (here what socketTestRun gives for an aborted evaluation) as an aborted call. *)
 VerificationTest[
     $socketDeferred = { };
     socketTestSend[ $socketClient, socketTestRequest[ $socketDeferredServer, socketTestBody[ "tools/call", 47, <| "name" -> "Aborter", "arguments" -> <| |> |> ] ] ];
     socketTestEventually[ Length @ $socketDeferred === 1 ];
-    { $socketDeferred[[ 1, 1 ]][ ][ "result" ], socketTestRead[ $socketClient ][ "JSON", "result", "isError" ] },
+    { socketTestRun[ $socketDeferred[[ 1 ]] ][ "result" ], socketTestRead[ $socketClient ][ "JSON", "result", "isError" ] },
     { <| "content" -> { <| "type" -> "text", "text" -> "The tool call was aborted by the user." |> }, "isError" -> True |>, True },
     SameTest -> MatchQ,
     TestID   -> "Deferred-Abort"
 ]
 
-(* An abort that the call's CheckAbort does not catch (here a TimeConstrained around run[]) still answers the call. *)
+(* An abort while the response function makes the response, which its CheckAbort does not catch (here a
+   TimeConstrained around it, while it formats a result that takes long), still answers the call. *)
 VerificationTest[
     $socketDeferred = { };
-    socketTestSend[ $socketClient, socketTestRequest[ $socketDeferredServer, socketTestBody[ "tools/call", 60, <| "name" -> "Sleep", "arguments" -> <| "seconds" -> 30 |> |> ] ] ];
+    socketTestSend[ $socketClient, socketTestRequest[ $socketDeferredServer, socketTestBody[ "tools/call", 60, <| "name" -> "Echo", "arguments" -> <| "text" -> "slow" |> |> ] ] ];
     socketTestEventually[ Length @ $socketDeferred === 1 ];
     {
-        TimeConstrained[ $socketDeferred[[ 1, 1 ]][ ], 0.5, "TimedOut" ],
+        Internal`InheritedBlock[ { Wolfram`AgentTools`Server`toolCallResult },
+            PrependTo[
+                DownValues @ Wolfram`AgentTools`Server`toolCallResult,
+                HoldPattern @ Wolfram`AgentTools`Server`toolCallResult[ "slow", _ ] :> (Pause[ 30 ]; <| |>)
+            ];
+            TimeConstrained[ $socketDeferred[[ 1 ]][ "ResponseFunction" ][ "slow" ], 0.5, "TimedOut" ]
+        ],
         socketTestRead[ $socketClient ][ "JSON", "result" ],
-        $socketDeferred[[ 1, 2 ]][ "ActiveQ" ][ ],
+        $socketDeferred[[ 1 ]][ "ActiveQ" ][ ],
         $socketDeferredServer[ "PendingRequests" ]
     },
     {
@@ -1668,6 +1831,23 @@ VerificationTest[
     TestID   -> "Deferred-AbortOutsideCall"
 ]
 
+(* A failure (e.g. what LocalSubmit gives for a call that failed in the other kernel) is an error result. *)
+VerificationTest[
+    $socketDeferred = { };
+    socketTestSend[ $socketClient, socketTestRequest[ $socketDeferredServer, socketTestBody[ "tools/call", 65, <| "name" -> "Echo", "arguments" -> <| "text" -> "x" |> |> ] ] ];
+    socketTestEventually[ Length @ $socketDeferred === 1 ];
+    {
+        $socketDeferred[[ 1 ]][ "ResponseFunction" ][ Failure[ "Oops", <| "MessageTemplate" -> "It failed." |> ] ][ "result" ],
+        socketTestRead[ $socketClient ][ "JSON", "result" ]
+    },
+    {
+        <| "content" -> { <| "type" -> "text", "text" -> "[Error] It failed." |> }, "isError" -> True |>,
+        <| "content" -> { <| "type" -> "text", "text" -> "[Error] It failed." |> }, "isError" -> True |>
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Deferred-RespondFailure"
+]
+
 (* notifications/cancelled, sent on another connection, ends the stream without a response. *)
 VerificationTest[
     $socketDeferred = { };
@@ -1678,8 +1858,8 @@ VerificationTest[
         With[ { response = socketTestRead @ $socketClient },
             { response[ "Status" ], response[ "JSON" ], MatchQ[ response[ "Events" ], { <| "Comment" -> "keepalive" |>... } ] }
         ],
-        $socketDeferred[[ 1, 2 ]][ "ActiveQ" ][ ],
-        $socketDeferred[[ 1, 1 ]][ ],
+        $socketDeferred[[ 1 ]][ "ActiveQ" ][ ],
+        socketTestRun[ $socketDeferred[[ 1 ]] ],
         $socketDeferredServer[ "PendingRequests" ]
     },
     { 202, { 200, None, True }, False, Null, 0 },
@@ -1694,7 +1874,7 @@ VerificationTest[
         server = StartMCPSocketServer[
             $socketTestServerObject,
             "Authentication"     -> (True &),
-            "EvaluationFunction" -> Function[ { run, info }, AppendTo[ calls, { run, info } ] ]
+            "EvaluationFunction" -> Function[ info, AppendTo[ calls, info ] ]
         ];
         client = socketTestConnect @ server;
         socketTestSend[
@@ -1707,12 +1887,12 @@ VerificationTest[
         ];
         socketTestEventually[ Length @ calls === 1 ];
         result = {
-            calls[[ 1, 2, "Token" ]],
+            calls[[ 1, "Token" ]],
             socketTestStatus[ server, socketTestBody[ "notifications/cancelled", None, <| "requestId" -> 7 |> ], "Headers" -> { "Authorization" -> "Bearer client-b" } ],
-            calls[[ 1, 2 ]][ "ActiveQ" ][ ],
+            calls[[ 1 ]][ "ActiveQ" ][ ],
             socketTestStatus[ server, socketTestBody[ "notifications/cancelled", None, <| "requestId" -> 7 |> ], "Headers" -> { "Authorization" -> "Bearer client-a" } ],
             socketTestRead[ client ][[ { "Status", "Body" } ]],
-            calls[[ 1, 2 ]][ "ActiveQ" ][ ]
+            calls[[ 1 ]][ "ActiveQ" ][ ]
         };
         socketTestClose @ client;
         DeleteObject @ server;
@@ -1735,7 +1915,7 @@ VerificationTest[
     ];
     socketTestEventually[ Length @ $socketDeferred === 1 ];
     socketTestQuiet[ $socketClient, 0.5 ];
-    $socketDeferred[[ 1, 1 ]][ ];
+    socketTestRun[ $socketDeferred[[ 1 ]] ];
     { socketTestRead[ $socketClient ][ "JSON", "id" ], socketTestRead[ $socketClient ][ "JSON", "id" ] },
     { 49, 50 },
     SameTest -> MatchQ,
@@ -1759,9 +1939,9 @@ VerificationTest[
         ];
         socketTestEventually[ Length @ $socketDeferred === 1 ];
         socketTestQuiet[ $socketClient, 0.3 ];
-        $socketDeferred[[ 1, 1 ]][ ];
+        socketTestRun[ $socketDeferred[[ 1 ]] ];
         first = { Length @ $socketDeferred, socketTestRead[ $socketClient ][ "JSON", "id" ], socketTestRead[ $socketClient ][ "JSON", "id" ] };
-        $socketDeferred[[ 2, 1 ]][ ];
+        socketTestRun[ $socketDeferred[[ 2 ]] ];
         { first, socketTestRead[ $socketClient ][ "JSON", "id" ], socketTestRead[ $socketClient ][ "JSON", "id" ] }
     ],
     { { 2, 61, 62 }, 63, 64 },
@@ -1776,9 +1956,9 @@ VerificationTest[
     socketTestEventually[ Length @ $socketDeferred === 1 ];
     socketTestClose @ $socketClient;
     {
-        socketTestEventually[ ! $socketDeferred[[ 1, 2 ]][ "ActiveQ" ][ ] ],
+        socketTestEventually[ ! $socketDeferred[[ 1 ]][ "ActiveQ" ][ ] ],
         socketTestEventually[ $socketDeferredServer[ "PendingRequests" ] === 0 ],
-        $socketDeferred[[ 1, 1 ]][ ]
+        socketTestRun[ $socketDeferred[[ 1 ]] ]
     },
     { True, True, Null },
     SameTest -> MatchQ,
@@ -1798,16 +1978,16 @@ VerificationTest[
     TestID   -> "Deferred-EvaluationFunctionFails"
 ]
 
-(* run[] never leaves a call unanswered. An internal failure of the call's evaluation is answered with an internal
-   error, which run[] gives. An internal failure while run[] claims the call makes it give a Failure, and the call is
-   answered with an internal error all the same; one while it answers the call makes it give a Failure, and the
-   connection is closed if no response could be written. Either way the call is no longer active. The failures are
+(* The response function never leaves a call unanswered. An internal failure while it makes the response is answered
+   with an internal error, which it gives. An internal failure while it claims the call makes it give a Failure, and
+   the call is answered with an internal error all the same; one while it answers the call makes it give a Failure, and
+   the connection is closed if no response could be written. Either way the call is no longer active. The failures are
    logged to a temporary directory. *)
 VerificationTest[
     Module[ { calls = { }, server, client, logs, call, evaluating, claiming, answering, result },
         server = StartMCPSocketServer[
             $socketTestServerObject,
-            "EvaluationFunction" -> Function[ { run, info }, AppendTo[ calls, { run, info } ] ]
+            "EvaluationFunction" -> Function[ info, AppendTo[ calls, info ] ]
         ];
         client = socketTestConnect @ server;
         logs   = CreateDirectory[ ];
@@ -1817,16 +1997,16 @@ VerificationTest[
                 socketTestRequest[ server, socketTestBody[ "tools/call", id, <| "name" -> "Echo", "arguments" -> <| "text" -> "x" |> |> ] ]
             ];
             socketTestEventually[ Length @ calls === id ];
-            { Quiet @ eval @ calls[[ id, 1 ]], calls[[ id, 2 ]][ "ActiveQ" ][ ] }
+            { Quiet @ eval @ calls[[ id ]], calls[[ id ]][ "ActiveQ" ][ ] }
         );
         Block[ { Wolfram`AgentTools`Common`Private`$internalFailureLogDirectory = logs },
-            evaluating = Internal`InheritedBlock[ { Wolfram`AgentTools`Common`handleMethod },
+            evaluating = Internal`InheritedBlock[ { Wolfram`AgentTools`Server`toolCallResult },
                 PrependTo[
-                    DownValues @ Wolfram`AgentTools`Common`handleMethod,
-                    HoldPattern @ Wolfram`AgentTools`Common`handleMethod[ "tools/call", msg_, req_ ] :>
-                        Wolfram`AgentTools`Common`throwInternalFailure @ Wolfram`AgentTools`Common`handleMethod[ "tools/call", msg, req ]
+                    DownValues @ Wolfram`AgentTools`Server`toolCallResult,
+                    HoldPattern @ Wolfram`AgentTools`Server`toolCallResult[ result_, license_ ] :>
+                        Wolfram`AgentTools`Common`throwInternalFailure @ Wolfram`AgentTools`Server`toolCallResult[ result, license ]
                 ];
-                call[ 1, #[ ] & ]
+                call[ 1, socketTestRun ]
             ];
             evaluating = Append[ evaluating, socketTestRead[ client ][ "JSON" ] ];
             claiming = Internal`InheritedBlock[ { Wolfram`AgentTools`Server`Socket`Private`claimSocketJob },
@@ -1835,7 +2015,7 @@ VerificationTest[
                     HoldPattern @ Wolfram`AgentTools`Server`Socket`Private`claimSocketJob[ id_String ] :>
                         Wolfram`AgentTools`Common`throwInternalFailure @ Wolfram`AgentTools`Server`Socket`Private`claimSocketJob @ id
                 ];
-                call[ 2, #[ ] & ]
+                call[ 2, socketTestRun ]
             ];
             claiming = Append[ claiming, socketTestRead[ client ][ "JSON" ] ];
             answering = Internal`InheritedBlock[ { Wolfram`AgentTools`Server`Socket`Private`encodeJobOutcome },
@@ -1844,7 +2024,7 @@ VerificationTest[
                     HoldPattern @ Wolfram`AgentTools`Server`Socket`Private`encodeJobOutcome[ job_, outcome_ ] :>
                         Wolfram`AgentTools`Common`throwInternalFailure @ Wolfram`AgentTools`Server`Socket`Private`encodeJobOutcome[ job, outcome ]
                 ];
-                call[ 3, #[ ] & ]
+                call[ 3, socketTestRun ]
             ];
             answering = Append[ answering, socketTestEventually[ ! MemberQ[ server[ "Listener" ][ "Socket" ][ "ConnectedClients" ], _ ] ] ]
         ];
@@ -1852,7 +2032,7 @@ VerificationTest[
             evaluating,
             claiming,
             answering,
-            calls[[ 2, 1 ]][ ],
+            socketTestRun @ calls[[ 2 ]],
             server[ "PendingRequests" ],
             Length @ FileNames[ "*.mx", logs ]
         };
@@ -1874,7 +2054,41 @@ VerificationTest[
         3
     },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-RunInternalFailure"
+    TestID   -> "Deferred-RespondInternalFailure"
+]
+
+(* The response to a modern request, and the error that rejects one, have the fields of modern results. *)
+VerificationTest[
+    Module[ { client, respond, result },
+        client  = socketTestConnect @ $socketDeferredServer;
+        respond = Function[ { id, answer },
+            $socketDeferred = { };
+            socketTestSend[
+                client,
+                socketTestRequest[
+                    $socketDeferredServer,
+                    socketTestModernBody[ "tools/call", id, <| "name" -> "Echo", "arguments" -> <| "text" -> "m" |> |> ],
+                    "Headers" -> socketTestModernHeaders[ "tools/call", "Echo" ]
+                ]
+            ];
+            socketTestEventually[ Length @ $socketDeferred === 1 ];
+            answer @ $socketDeferred[[ 1 ]];
+            socketTestRead[ client ][ "JSON", "result" ]
+        ];
+        result = { respond[ 66, socketTestRun ], respond[ 67, #[ "Reject" ][ "No." ] & ] };
+        socketTestClose @ client;
+        result
+    ],
+    {
+        KeyValuePattern @ {
+            "content"    -> { <| "type" -> "text", "text" -> "m" |> },
+            "resultType" -> "complete",
+            "_meta"      -> KeyValuePattern[ "io.modelcontextprotocol/serverInfo" -> KeyValuePattern[ "name" -> "SocketServerTest" ] ]
+        },
+        KeyValuePattern @ { "content" -> { <| "type" -> "text", "text" -> "No." |> }, "isError" -> True, "resultType" -> "complete" }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "Deferred-Modern"
 ]
 
 (* DeleteObject answers pending calls before it closes their connections. *)
@@ -1887,8 +2101,8 @@ VerificationTest[
     {
         DeleteObject @ $socketDeferredServer,
         socketTestRead[ $socketClient ][ "JSON", "result" ],
-        $socketDeferred[[ 1, 2 ]][ "ActiveQ" ][ ],
-        $socketDeferred[[ 1, 1 ]][ ],
+        $socketDeferred[[ 1 ]][ "ActiveQ" ][ ],
+        socketTestRun[ $socketDeferred[[ 1 ]] ],
         $socketDeferredServer[ "Running" ],
         $socketDeferredServer[ "PendingRequests" ]
     },
@@ -1912,6 +2126,48 @@ VerificationTest[
 ]
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Other Kernels*)
+(* The expression can be evaluated in another kernel, and the response function applied to its value in a handler in
+   this one: here LocalSubmit evaluates a user-defined tool. *)
+VerificationTest[
+    Module[ { log = { }, server, client, result },
+        server = StartMCPSocketServer[
+            MCPServerObject @ <|
+                "Name"         -> "SocketServerLocalSubmitTest",
+                "Location"     -> None,
+                "LLMEvaluator" -> <| "Tools" -> { LLMTool[ "FactorInteger", { "n" -> "Integer" }, { FactorInteger[ #n ], $ProcessID } & ] } |>
+            |>,
+            "EvaluationFunction" -> Function[ info,
+                With[ { respond = info[ "ResponseFunction" ] },
+                    Replace[
+                        info[ "EvaluationExpression" ],
+                        HoldCompleteForm[ eval_ ] :> LocalSubmit[
+                            eval,
+                            HandlerFunctions     -> <| "TaskFinished" -> Function[ AppendTo[ log, respond[ #EvaluationResult ] ] ] |>,
+                            HandlerFunctionsKeys -> { "EvaluationResult" }
+                        ]
+                    ]
+                ]
+            ]
+        ];
+        client = socketTestConnect @ server;
+        socketTestSend[ client, socketTestRequest[ server, socketTestBody[ "tools/call", 1, <| "name" -> "FactorInteger", "arguments" -> <| "n" -> "1001" |> |> ] ] ];
+        result = socketTestRead[ client, 60 ];
+        socketTestClose @ client;
+        DeleteObject @ server;
+        {
+            result[ "Headers", "content-type" ],
+            result[[ "JSON", "result", "content", 1, "text" ]],
+            log === { result[ "JSON" ] }
+        }
+    ],
+    { "text/event-stream", Except[ "{{{7, 1}, {11, 1}, {13, 1}}, " <> ToString @ $ProcessID <> "}", _String? (StringStartsQ[ "{{{7, 1}, {11, 1}, {13, 1}}, " ]) ], True },
+    SameTest -> MatchQ,
+    TestID   -> "Deferred-OtherKernel"
+]
+
+(* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Encoding*)
 (* A result that cannot be encoded as JSON is answered with an error, rather than leaving the client without a
@@ -1928,19 +2184,20 @@ VerificationTest[
     TestID   -> "Encoding-Immediate"
 ]
 
-(* Deferred: the event stream ends with the error (which run[] gives), and the connection can be used again; a client
+(* Deferred: the event stream ends with the error (which the response function gives), and the connection can be used
+   again; a client
    that only accepts JSON gets the error as JSON. *)
 VerificationTest[
     Module[ { calls = { }, server, client, streamed, result, final, reused, jsonOnly },
         server = StartMCPSocketServer[
             $socketEncodingTestServerObject,
             "KeepAliveInterval"  -> 0.25,
-            "EvaluationFunction" -> Function[ { run, info }, AppendTo[ calls, run ] ]
+            "EvaluationFunction" -> Function[ info, AppendTo[ calls, info ] ]
         ];
         client = socketTestConnect @ server;
         socketTestSend[ client, socketTestRequest[ server, socketTestBody[ "tools/call", 1, <| "name" -> "BadContent", "arguments" -> <| |> |> ] ] ];
         streamed = socketTestWaitFor[ client, "Transfer-Encoding: chunked\r\n" ];
-        result   = calls[[ 1 ]][ ];
+        result   = socketTestRun @ calls[[ 1 ]];
         final    = socketTestRead @ client;
         socketTestSend[ client, socketTestRequest[ server, socketTestBody[ "ping", 2 ] ] ];
         reused = socketTestRead[ client ][ "JSON", "id" ];
@@ -1953,7 +2210,7 @@ VerificationTest[
             ]
         ];
         socketTestEventually[ Length @ calls === 2 ];
-        calls[[ 2 ]][ ];
+        socketTestRun @ calls[[ 2 ]];
         jsonOnly = socketTestRead @ client;
         socketTestClose @ client;
         DeleteObject @ server;
@@ -2020,6 +2277,52 @@ VerificationTest[
     True,
     SameTest -> MatchQ,
     TestID   -> "ToolOptions-UsedByTools"
+]
+
+(* The built-in tools and prompts of the evaluation expressions (named here by user-defined ones that read the state)
+   carry the server's tool options and $mcpEvaluation, so that they apply wherever the expression is evaluated. Other
+   tools and prompts are given as they are, and "Tool" and "Prompt" are always the server's own. *)
+VerificationTest[
+    Module[ { calls = { }, state, server, evaluate, result },
+        state  = { Wolfram`AgentTools`Common`toolOptionValue[ "WolframLanguageEvaluator", "Method" ], Wolfram`AgentTools`Common`$mcpEvaluation } &;
+        server = StartMCPSocketServer[
+            MCPServerObject @ <|
+                "Name"         -> "SocketServerEvaluationToolsTest",
+                "Location"     -> None,
+                "LLMEvaluator" -> <|
+                    "Tools" -> {
+                        LLMTool[ "WolframLanguageEvaluator", { }, state ],
+                        LLMTool[ "Echo", { "text" -> "String" }, #text & ]
+                    },
+                    "MCPPrompts" -> {
+                        <| "Name" -> "WolframSearch", "Type" -> "Function", "Content" -> state |>,
+                        <| "Name" -> "Mine", "Type" -> "Function", "Content" -> state |>
+                    }
+                |>
+            |>,
+            "ToolOptions"        -> <| "WolframLanguageEvaluator" -> <| "Method" -> "Local" |> |>,
+            "EvaluationFunction" -> Function[ info, AppendTo[ calls, info ]; info[ "Reject" ][ "Stored." ] ]
+        ];
+        evaluate = Function[ { method, name, arguments },
+            socketTestJSON[ server, socketTestBody[ method, 1, <| "name" -> name, "arguments" -> arguments |> ] ];
+            Last @ calls
+        ];
+        result = {
+            ReleaseHold[ evaluate[ "tools/call", "WolframLanguageEvaluator", <| |> ][ "EvaluationExpression" ] ],
+            ReleaseHold[ evaluate[ "prompts/get", "WolframSearch", <| |> ][ "EvaluationExpression" ] ],
+            evaluate[ "prompts/get", "Mine", <| |> ][ "EvaluationExpression" ] === With[ { f = state, args = <| |> }, HoldCompleteForm @ f @ args ],
+            With[ { info = evaluate[ "tools/call", "Echo", <| "text" -> "x" |> ] },
+                info[ "EvaluationExpression" ] === With[ { tool = info[ "Tool" ], args = <| "text" -> "x" |> }, HoldCompleteForm @ tool @ args ]
+            ],
+            calls[[ 1, "Tool" ]][ "Function" ] === state,
+            calls[[ 2, "Prompt", "Content" ]] === state
+        };
+        DeleteObject @ server;
+        result
+    ],
+    { { "Local", True }, { "Local", True }, True, True, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "ToolOptions-EvaluationTools"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2248,7 +2551,7 @@ VerificationTest[
    is answered; it takes effect once the server has stopped. *)
 VerificationTest[
     Module[ { calls = { }, server, client, aborted, result },
-        server = StartMCPSocketServer[ $socketTestServerObject, "EvaluationFunction" -> Function[ { run, info }, AppendTo[ calls, run ] ] ];
+        server = StartMCPSocketServer[ $socketTestServerObject, "EvaluationFunction" -> Function[ info, AppendTo[ calls, info ] ] ];
         client = socketTestConnect @ server;
         socketTestSend[ client, socketTestRequest[ server, socketTestBody[ "tools/call", 1, <| "name" -> "Echo", "arguments" -> <| "text" -> "x" |> |> ] ] ];
         socketTestEventually[ Length @ calls === 1 ];

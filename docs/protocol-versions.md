@@ -88,6 +88,11 @@ These features are left out on purpose:
 - The cloud cannot see when a client disconnects, so closing the response stream does not stop work on a request (a SHOULD in the spec).
 - Deployments that use the light payload run the server code of the AgentTools paclet installed in the cloud account. They support 2026-07-28 only after that paclet is updated, and until then clients fall back to legacy ([cloud-deployment.md](cloud-deployment.md#server-embedding--the-cloud-paclet)).
 
+## Socket Transport Notes
+
+- The checks are those of the cloud transport, but a request that fails them gets a `400` that also closes the connection, like every refusal of the socket server ([socket-server.md](socket-server.md#http)).
+- `tools/call` and `prompts/get` are answered later, once the evaluation function has run them, so `completeJobResponse` adds the modern result fields to their results when the responses are written.
+
 ## Where the Code Lives
 
 | File | Contents |

@@ -22,17 +22,19 @@ $ContextAliases[ "state`" ] = "Wolfram`AgentToolsState`SocketServer`"; (* see Se
     Dynamic updates, other handlers or scheduled tasks run until it returns, and it must not make front end calls. So
     the handler only frames HTTP requests and answers the cheap methods (initialize, ping, tools/list, ...) directly.
     The calls that run tool or prompt code (tools/call and prompts/get) are handed to the server's "EvaluationFunction"
-    as a run function and an information association; the caller decides where and when run[] evaluates the call
-    (e.g. on the main link of a front end kernel) and run[] writes the response from there. Meanwhile the client
-    waits on a Server-Sent Events stream that the server keeps alive with comments.
+    as an association that holds the call's evaluation (e.g. HoldCompleteForm[tool[arguments]], with no code of this
+    transport, so that it can be evaluated anywhere, even in another kernel) and a response function; the caller
+    decides where and when the evaluation runs, and applies the response function to its value in this kernel, which
+    writes the response. Meanwhile the client waits on a Server-Sent Events stream that the server keeps alive with
+    comments.
 
     Where the code runs:
       * socketEvent (SocketListen handler) and socketMaintenance (the server's recurring ScheduledTask) run as
         preemptive evaluations, which never preempt each other.
-      * run[], the Reject and ActiveQ functions of a deferred call, StartMCPSocketServer and DeleteObject can run in
+      * The response, Reject and ActiveQ functions of a deferred call, StartMCPSocketServer and DeleteObject can run in
         ordinary evaluations, which handlers and tasks can preempt at any evaluation step. Everything they do to the
-        shared state below (and every write to a client socket) is therefore wrapped in PreemptProtect, but the tool
-        evaluation itself is not, so the server stays responsive while a tool runs.
+        shared state below (and every write to a client socket) is therefore wrapped in PreemptProtect, but making a
+        response is not, so the server stays responsive while it formats a result.
       * Every one of these entry points runs in an error scope of its own (catchSocket), since any of them can be a
         preemptive evaluation that interrupts an evaluation inside AgentTools' catchTop.
 
@@ -148,9 +150,9 @@ initializeSocketState[ ];
 (* ::Subsection::Closed:: *)
 (*catchSocket*)
 (* The error scope of every entry point of the transport: StartMCPSocketServer, the object's properties and
-   DeleteObject, the handler, the maintenance task, and the run, Reject and ActiveQ functions of deferred calls. Each of
-   them can run as a preemptive evaluation (the handler and the task always do, and a caller's own task can call the
-   others, as Chatbook's ACP pump does), so unlike catchTop it always starts a scope of its own (catchTopIsolated):
+   DeleteObject, the handler, the maintenance task, and the response, Reject and ActiveQ functions of deferred calls.
+   Each of them can run as a preemptive evaluation (the handler and the task always do, and a caller's own task can call
+   the others, as Chatbook's ACP pump does), so unlike catchTop it always starts a scope of its own (catchTopIsolated):
    otherwise it would share the failure state of an AgentTools evaluation that it interrupted, and Throw its failures
    into that evaluation. The data of its internal failures never shows the servers' tokens (withFailureSecrets). *)
 catchSocket // beginDefinition;
@@ -218,7 +220,7 @@ startMCPSocketServer[ server_, options_Association ] := Enclose[
         path        = validateSocketPath @ options[ "Path" ];
         auth        = socketAuthentication @ options[ "Authentication" ];
         token       = Lookup[ auth, "Token", None ];
-        evaluator   = Replace[ options[ "EvaluationFunction" ], Automatic -> $socketDefaultEvaluationFunction ];
+        evaluator   = options[ "EvaluationFunction" ]; (* Automatic: evaluateSocketJob *)
         keepAlive   = validateKeepAliveInterval @ options[ "KeepAliveInterval" ];
         toolOptions = validateSocketToolOptions @ options[ "ToolOptions" ];
         interval    = Clip[
@@ -233,6 +235,8 @@ startMCPSocketServer[ server_, options_Association ] := Enclose[
             built[ "State" ],
             "ToolOptions" -> socketToolOptions[ toolOptions, built[ "State", "ToolOptions" ] ]
         |>;
+        serverState[ "EvaluationTools"   ] = evaluationTools[ serverState[ "LLMTools" ], serverState[ "ToolOptions" ] ];
+        serverState[ "EvaluationPrompts" ] = evaluationPrompts[ serverState[ "PromptLookup" ], serverState[ "ToolOptions" ] ];
 
         id      = CreateUUID[ ];
         handler = With[ { i = id }, Function[ event, socketEvent[ i, event ] ] ];
@@ -322,9 +326,6 @@ startMCPSocketServer[ server_, options_Association ] := Enclose[
 
 startMCPSocketServer // endDefinition;
 
-(* Evaluate deferred calls immediately, in the handler that received them. *)
-$socketDefaultEvaluationFunction = #1[ ] &;
-
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*toMCPServerObject*)
@@ -380,6 +381,64 @@ socketToolOptions[ options_Association, _ ] :=
     localEvaluatorOptions[ options, Automatic ];
 
 socketToolOptions // endDefinition;
+
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*evaluationTools*)
+(* The tools and prompts of the evaluation expressions that the evaluation function gets (see socketCall). The code of
+   the built-in tools and prompts ($DefaultMCPTools, $DefaultMCPPrompts) reads state that only the server's request
+   state binds: the tool options ($toolOptions, e.g. the "Local" method of the WolframLanguageEvaluator in a front end
+   kernel, which keeps agent code out of the user's session) and whether it runs in an MCP server ($mcpEvaluation, which
+   makes the Wolfram|Alpha results give their images as image content). But the evaluation function can evaluate the
+   expression anywhere, so their functions carry that state themselves. Other tools and prompts, such as user-defined
+   ones, are given as they are. *)
+evaluationTools // beginDefinition;
+evaluationTools[ tools_Association, options_Association ] := evaluationTool[ #, options ] & /@ tools;
+evaluationTools // endDefinition;
+
+
+evaluationTool // beginDefinition;
+
+evaluationTool[
+    HoldPattern @ LLMTool[ as: KeyValuePattern @ { "Name" -> name_String, "Function" -> f_ }, rest___ ],
+    options_Association
+] /; KeyExistsQ[ $DefaultMCPTools, name ] :=
+    LLMTool[ <| as, "Function" -> withServerGlobals[ f, options ] |>, rest ];
+
+evaluationTool[ tool_, _ ] := tool;
+
+evaluationTool // endDefinition;
+
+
+evaluationPrompts // beginDefinition;
+evaluationPrompts[ prompts_Association, options_Association ] := evaluationPrompt[ #, options ] & /@ prompts;
+evaluationPrompts // endDefinition;
+
+
+evaluationPrompt // beginDefinition;
+
+evaluationPrompt[
+    prompt: KeyValuePattern @ { "Name" -> name_String, "Type" -> "Function", "Content" -> f_ },
+    options_Association
+] /; KeyExistsQ[ $DefaultMCPPrompts, name ] :=
+    <| prompt, "Content" -> withServerGlobals[ f, options ] |>;
+
+evaluationPrompt[ prompt_, _ ] := prompt;
+
+evaluationPrompt // endDefinition;
+
+
+withServerGlobals // beginDefinition;
+
+withServerGlobals[ f_, options_Association ] :=
+    Function[
+        arguments,
+        Block[ { $toolOptions = options, $mcpEvaluation = True }, f @ arguments ],
+        HoldAllComplete
+    ];
+
+withServerGlobals // endDefinition;
 
 
 validateSocketToolOptions // beginDefinition;
@@ -1413,10 +1472,11 @@ withSocketRequestState // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*deferSocketRequest*)
-(* Registers a tools/call or prompts/get request as a job and hands it to the server's evaluation function as
-   f[run, info]. If the job is not finished when f returns, a client that accepts an event stream gets the response
-   head at once and keep-alive comments until the job finishes; any other client waits for a JSON response. Requests
-   for unknown tools or prompts and malformed parameters are answered at once instead. *)
+(* Registers a tools/call or prompts/get request as a job and hands it to the server's evaluation function (see
+   callEvaluationFunction). If the job is not finished when the function returns, a client that accepts an event stream
+   gets the response head at once and keep-alive comments until the job finishes; any other client waits for a JSON
+   response. Requests for unknown tools or prompts, malformed parameters, and calls that the standalone MCP server's
+   expired license refuses are answered at once instead. *)
 deferSocketRequest // beginDefinition;
 
 deferSocketRequest[ server_, sock_, request_, method_, message_, req_ ] :=
@@ -1428,43 +1488,77 @@ deferSocketRequest[ server_, sock_, request_, method_, message_, req_ ] :=
             ! StringQ @ name || ! AssociationQ @ arguments,
                 answerSocketError[ sock, request, req, -32602, "Invalid params" ],
 
-            (* evaluateTool answers unknown tools without running anything, so the handler can do it. *)
-            method === "tools/call" && ! KeyExistsQ[ server[ "State", "LLMTools" ], name ],
+            (* evaluateTool answers unknown tools, and the calls that an expired license refuses, without running
+               anything, so the handler can do it. *)
+            method === "tools/call" && (! KeyExistsQ[ server[ "State", "LLMTools" ], name ] || licenseExpiredQ @ toolCallLicense @ name),
                 answerSocketRequest[ server, sock, request, method, message, req ],
 
             method === "prompts/get" && ! KeyExistsQ[ server[ "State", "PromptLookup" ], name ],
                 answerSocketError[ sock, request, req, -32602, "Unknown prompt: " <> name ],
 
+            (* So does handlePromptGet. *)
+            method === "prompts/get" && licenseExpiredQ @ licenseStatus[ ],
+                answerSocketRequest[ server, sock, request, method, message, req ],
+
             True,
-                startSocketJob[
-                    server,
-                    sock,
-                    request,
-                    <| message, "params" -> <| params, "arguments" -> arguments |> |>,
-                    req
-                ]
+                startSocketJob[ server, sock, request, socketCall[ server, method, name, arguments ], req ]
         ]
     ];
 
 deferSocketRequest // endDefinition;
+
+
+licenseExpiredQ // beginDefinition;
+licenseExpiredQ[ license_ ] := MatchQ[ license, KeyValuePattern[ "Expired" -> True ] ];
+licenseExpiredQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*socketCall*)
+(* What the evaluation function gets to know about a deferred call, besides the request: the evaluation that the call
+   runs, held, and the tool or prompt that it runs. The evaluation holds no code of this transport, so that it can run
+   anywhere: a tool applied to the call's arguments, or the content expression of a prompt (see
+   promptContentExpression in Shared.wl), with the tool or prompt of the evaluation tools and prompts (see
+   evaluationTools). *)
+socketCall // beginDefinition;
+
+socketCall[ server_Association, method: "tools/call", name_String, arguments_Association ] := <|
+    "EvaluationExpression" -> With[ { tool = server[ "State", "EvaluationTools", name ] }, HoldCompleteForm[ tool @ arguments ] ],
+    "Method"               -> method,
+    "Name"                 -> name,
+    "Arguments"            -> arguments,
+    "Tool"                 -> server[ "State", "LLMTools", name ]
+|>;
+
+socketCall[ server_Association, method: "prompts/get", name_String, arguments_Association ] := <|
+    "EvaluationExpression" -> promptContentExpression[ server[ "State", "EvaluationPrompts", name ], arguments ],
+    "Method"               -> method,
+    "Name"                 -> name,
+    "Arguments"            -> arguments,
+    "Prompt"               -> server[ "State", "PromptLookup", name ]
+|>;
+
+socketCall // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*startSocketJob*)
 startSocketJob // beginDefinition;
 
-startSocketJob[ server_, sock_, request_, message_, req_ ] :=
+startSocketJob[ server_, sock_, request_, call_Association, req_ ] :=
     Module[ { jobID, job },
         jobID = CreateUUID[ ];
         job   = <|
             "ID"          -> jobID,
             "ServerID"    -> server[ "ID" ],
+            (* for the fields of modern results, which name the server (completeJobResponse) *)
+            "Server"      -> server[ "Server" ],
             "Socket"      -> sock,
-            "Method"      -> message[ "method" ],
-            "Name"        -> message[ "params", "name" ],
-            "Arguments"   -> message[ "params", "arguments" ],
+            "Method"      -> call[ "Method" ],
+            "Name"        -> call[ "Name" ],
+            "Arguments"   -> call[ "Arguments" ],
             "RequestID"   -> req[ "id" ],
-            "Message"     -> message,
+            "Modern"      -> TrueQ @ request[ "Modern" ],
             (* for cancellations; only the evaluation function gets the token itself *)
             "TokenDigest" -> tokenDigest @ request[ "Token" ],
             "ReceivedAt"  -> AbsoluteTime[ ],
@@ -1477,11 +1571,11 @@ startSocketJob[ server_, sock_, request_, message_, req_ ] :=
         |>;
 
         state`$jobs[ jobID ] = job;
-        callEvaluationFunction[ server, jobID, socketJobInformation[ job, request[ "Token" ] ] ];
+        callEvaluationFunction[ server, jobID, socketJobInformation[ job, call, request[ "Token" ] ] ];
 
         If[ KeyExistsQ[ state`$jobs, jobID ],
             startJobResponse @ jobID,
-            (* f already ran (or rejected) the call, which wrote the response *)
+            (* the call was already answered (or rejected) *)
             None
         ]
     ];
@@ -1508,21 +1602,21 @@ answerSocketError // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*socketJobInformation*)
-(* The second argument of the evaluation function, with the request's bearer token (or None). *)
+(* The argument of the evaluation function: the call (socketCall), the functions that answer it, and the request's
+   bearer token (or None). *)
 socketJobInformation // beginDefinition;
 
-socketJobInformation[ job_Association, token_ ] :=
+socketJobInformation[ job_Association, call_Association, token_ ] :=
     With[ { jobID = job[ "ID" ] },
         <|
-            "Method"     -> job[ "Method" ],
-            "Name"       -> job[ "Name" ],
-            "Arguments"  -> job[ "Arguments" ],
-            "RequestID"  -> job[ "RequestID" ],
-            "Token"      -> token,
-            "Server"     -> state`$servers[ job[ "ServerID" ], "Object" ],
-            "ReceivedAt" -> job[ "ReceivedAt" ],
-            "Reject"     -> Function[ catchSocket @ rejectSocketJob[ jobID, ## ] ],
-            "ActiveQ"    -> Function[ catchSocket @ socketJobActiveQ @ jobID ]
+            call,
+            "ResponseFunction" -> Function[ respondSocketJob[ jobID, # ] ],
+            "RequestID"        -> job[ "RequestID" ],
+            "Token"            -> token,
+            "Server"           -> state`$servers[ job[ "ServerID" ], "Object" ],
+            "ReceivedAt"       -> job[ "ReceivedAt" ],
+            "Reject"           -> Function[ catchSocket @ rejectSocketJob[ jobID, ## ] ],
+            "ActiveQ"          -> Function[ catchSocket @ socketJobActiveQ @ jobID ]
         |>
     ];
 
@@ -1531,18 +1625,19 @@ socketJobInformation // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*callEvaluationFunction*)
-(* f must return quickly, but it is user code: if it fails with a Throw or an Abort, the call is rejected rather than
-   left waiting forever. *)
+(* The evaluation function must return quickly, but it is user code: if it fails with a Throw or an Abort, the call is
+   rejected rather than left waiting forever. *)
 callEvaluationFunction // beginDefinition;
 
 callEvaluationFunction[ server_Association, jobID_String, info_Association ] :=
-    With[ { run = Function[ runSocketJob @ jobID ] },
-        CheckAll[
-            server[ "EvaluationFunction" ][ run, info ],
-            Function[ { result, control },
-                If[ control =!= Hold[ ], rejectSocketJob[ jobID, $evaluationFunctionFailText ] ];
-                Null
-            ]
+    CheckAll[
+        If[ server[ "EvaluationFunction" ] === Automatic,
+            evaluateSocketJob[ server, info ],
+            server[ "EvaluationFunction" ][ info ]
+        ],
+        Function[ { result, control },
+            If[ control =!= Hold[ ], rejectSocketJob[ jobID, $evaluationFunctionFailText ] ];
+            Null
         ]
     ];
 
@@ -1550,9 +1645,35 @@ callEvaluationFunction // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
+(*evaluateSocketJob*)
+(* The default evaluation function: evaluates the call at once, in the handler, and answers it. The evaluation runs
+   with the server's request state bound, like the other requests, and in an error scope of its own, in which a failure
+   of a built-in tool (which the tool's own catchTop does not catch inside another scope) becomes the tool's value, as
+   in evaluateTool. Prompts are evaluated quietly, as in catchPromptFunction. An abort gives $Aborted, which the
+   response function answers as an aborted call. *)
+evaluateSocketJob // beginDefinition;
+
+evaluateSocketJob[ server_Association, info_Association ] :=
+    info[ "ResponseFunction" ][ evaluateSocketExpression[ server, info[ "Method" ], info[ "EvaluationExpression" ] ] ];
+
+evaluateSocketJob // endDefinition;
+
+
+evaluateSocketExpression // beginDefinition;
+
+evaluateSocketExpression[ server_Association, "prompts/get", expression_HoldCompleteForm ] :=
+    Quiet @ evaluateSocketExpression[ server, None, expression ];
+
+evaluateSocketExpression[ server_Association, _, HoldCompleteForm[ eval_ ] ] :=
+    withSocketRequestState[ server, catchTopIsolated @ CheckAbort[ eval, $Aborted ] ];
+
+evaluateSocketExpression // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
 (*startJobResponse*)
-(* Called in the handler once f has returned with the job still pending: starts the event stream if the client
-   accepts one. Gives the job ID, which marks the connection as busy until the job finishes. *)
+(* Called in the handler once the evaluation function has returned with the job still pending: starts the event stream
+   if the client accepts one. Gives the job ID, which marks the connection as busy until the job finishes. *)
 startJobResponse // beginDefinition;
 
 startJobResponse[ jobID_String ] :=
@@ -1573,52 +1694,55 @@ startJobResponse // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*runSocketJob*)
-(* The run function of a deferred call (run[]): evaluates the call under the server's state Blocks, writes the
-   response and gives it (the error that replaced it, if it could not be encoded). Does nothing and gives Null unless
-   the job is still pending and its client still connected, so only the first call does anything. An abort (e.g. the
-   user's Alt+.) while the call evaluates gives an error result instead of aborting run[]. Claiming the job and writing
-   the response cannot be interrupted, so a claimed job is always answered, even when an abort arrives outside the
-   evaluation of the call itself (it then propagates).
+(*respondSocketJob*)
+(* The response function of a deferred call: makes the response to the call from the value of its evaluation
+   expression, with the server's request state bound (see jobResultResponse), writes it and gives it (the error that
+   replaced it, if it could not be encoded). It must run in the kernel that started the server, but it can run in any
+   evaluation there, e.g. in the handler of a task that evaluated the expression elsewhere. Does nothing and gives Null
+   unless the job is still pending and its client still connected, so only the first call does anything. Claiming the
+   job and writing the response cannot be interrupted, so a claimed job is always answered, even when an abort arrives
+   while its response is made (the call is then answered as aborted).
 
-   An internal failure of the call's evaluation is answered with an internal error, which run[] gives. Only an internal
-   failure while claiming or answering the call makes run[] give a Failure, and the call is finished all the same: a
-   claimed call has been answered (or its connection closed, if no response could be written), and a call that could
-   not be claimed is answered with an internal error (failSocketJob). So its client never waits for a response that
-   will not come, and the call is no longer active once run[] returns. *)
-runSocketJob // beginDefinition;
+   An internal failure while the response is made is answered with an internal error, which the response function
+   gives. Only an internal failure while claiming or answering the call makes it give a Failure, and the call is
+   finished all the same: a claimed call has been answered (or its connection closed, if no response could be
+   written), and a call that could not be claimed is answered with an internal error (failSocketJob). So its client
+   never waits for a response that will not come, and the call is no longer active once the response function
+   returns. *)
+respondSocketJob // beginDefinition;
 
-runSocketJob[ jobID_String ] :=
-    With[ { result = catchSocket @ runSocketJob0 @ jobID },
-        If[ FailureQ @ result, catchSocket @ failSocketJob @ jobID ];
-        result
+respondSocketJob[ jobID_String, result_ ] :=
+    With[ { response = catchSocket @ respondSocketJob0[ jobID, result ] },
+        If[ FailureQ @ response, catchSocket @ failSocketJob @ jobID ];
+        response
     ];
 
-runSocketJob // endDefinition;
+respondSocketJob // endDefinition;
 
 
-runSocketJob0 // beginDefinition;
+respondSocketJob0 // beginDefinition;
 
-runSocketJob0[ jobID_String ] :=
+respondSocketJob0[ jobID_String, result_ ] :=
     Module[ { claimed, response = None },
         WithCleanup[
             claimed = PreemptProtect @ claimSocketJob @ jobID,
-            If[ AssociationQ @ claimed, response = evaluateSocketJob[ claimed[ "Server" ], claimed[ "Job" ] ] ],
+            If[ AssociationQ @ claimed, response = jobResultResponse[ claimed[ "Server" ], claimed[ "Job" ], result ] ],
             If[ AssociationQ @ claimed,
                 If[ ! AssociationQ @ response, response = abortedResponse[ claimed[ "Job" ] ] ];
-                (* Nothing is sent for a call that was cancelled or rejected meanwhile, but its result is still given. *)
+                (* Nothing is sent for a call that was cancelled or rejected meanwhile, but its response is still
+                   given. *)
                 With[ { sent = finishSocketJob[ jobID, response ] }, If[ AssociationQ @ sent, response = sent ] ]
             ]
         ];
         If[ AssociationQ @ claimed, response, Null ]
     ];
 
-runSocketJob0 // endDefinition;
+respondSocketJob0 // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*failSocketJob*)
-(* Answers a call that is still there after run[] failed with an internal error. *)
+(* Answers a call that is still there after its response function failed with an internal error. *)
 failSocketJob // beginDefinition;
 
 failSocketJob[ jobID_String ] :=
@@ -1634,7 +1758,8 @@ failSocketJob // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*claimSocketJob*)
-(* Marks a pending job as running. Gives <| "Job" -> ..., "Server" -> ... |>, or None if the job cannot run. *)
+(* Marks a pending job as being answered. Gives <| "Job" -> ..., "Server" -> ... |>, or None if the job cannot be
+   answered. *)
 claimSocketJob // beginDefinition;
 
 claimSocketJob[ jobID_String ] :=
@@ -1648,7 +1773,7 @@ claimSocketJob[ jobID_String ] :=
                 finishSocketJob[ jobID, Missing[ "Disconnected" ] ];
                 None,
             True,
-                state`$jobs[ jobID, "Status" ] = "Running";
+                state`$jobs[ jobID, "Status" ] = "Responding";
                 <| "Job" -> job, "Server" -> server |>
         ]
     ];
@@ -1657,24 +1782,37 @@ claimSocketJob // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*evaluateSocketJob*)
-evaluateSocketJob // beginDefinition;
+(*jobResultResponse*)
+(* The response to a call from the value of its evaluation expression: $Aborted for an aborted evaluation, or the value
+   of the tool (toolCallResult) or of the prompt's content (promptCallResult). Making it can run code (e.g. rasterizing
+   graphics, which needs the front end in a front end kernel), so it is not protected from aborts; an abort gives the
+   aborted response, and a failure an internal error. *)
+jobResultResponse // beginDefinition;
 
-evaluateSocketJob[ server_Association, job_Association ] :=
+jobResultResponse[ server_Association, job_Association, $Aborted ] :=
+    abortedResponse @ job;
+
+jobResultResponse[ server_Association, job_Association, result_ ] :=
     With[ { req = jobRequest @ job },
         withSocketRequestState[
             server,
             CheckAbort[
                 Replace[
-                    catchAlways @ handleRequest[ job[ "Method" ], job[ "Message" ], req ],
-                    Except[ _Association ] :> internalErrorResponse @ req
+                    catchAlways @ jobResult[ job, result ],
+                    { value_Association :> <| req, "result" -> value |>, _ :> internalErrorResponse @ req }
                 ],
-                abortedResponse[ job[ "Method" ], req ]
+                abortedResponse @ job
             ]
         ]
     ];
 
-evaluateSocketJob // endDefinition;
+jobResultResponse // endDefinition;
+
+
+jobResult // beginDefinition;
+jobResult[ KeyValuePattern @ { "Method" -> "tools/call", "Name" -> name_ }, result_ ] := toolCallResult[ result, toolCallLicense @ name ];
+jobResult[ KeyValuePattern @ { "Method" -> "prompts/get", "Arguments" -> arguments_ }, result_ ] := promptCallResult[ result, arguments ];
+jobResult // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1715,8 +1853,9 @@ jobRequest // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*rejectSocketJob*)
-(* The Reject function of a deferred call: finishes it without running it (or while it runs, in which case its result
-   is discarded). Gives the response that was sent, or Null if the job was no longer active. *)
+(* The Reject function of a deferred call: finishes it without an answer from its evaluation (or while its response is
+   being made, in which case that response is discarded). Gives the response that was sent, or Null if the job was no
+   longer active. *)
 rejectSocketJob // beginDefinition;
 
 rejectSocketJob[ jobID_String, text_String ] :=
@@ -1812,14 +1951,29 @@ encodeJobOutcome // beginDefinition;
 encodeJobOutcome[ job_Association, response_Association ] :=
     encodeJSONRPCResponse[
         If[ TrueQ @ job[ "Streaming" ], "text/event-stream", job[ "ContentType" ] ],
-        response,
-        jobErrorResponse[ job, $encodingFailedText ]
+        completeJobResponse[ job, response ],
+        completeJobResponse[ job, jobErrorResponse[ job, $encodingFailedText ] ]
     ];
 
 encodeJobOutcome[ _Association, outcome: Missing[ "Cancelled" | "Disconnected" ] ] :=
     { outcome, None };
 
 encodeJobOutcome // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*completeJobResponse*)
+(* The response to a modern request has the fields of modern results, which name the server (see completeModernResponse
+   in Shared.wl). Every response to a call gets them here, the error responses of jobErrorResponse included. *)
+completeJobResponse // beginDefinition;
+
+completeJobResponse[ job: KeyValuePattern[ "Modern" -> True ], response_Association ] :=
+    Block[ { $currentMCPServer = job[ "Server" ] }, completeModernResponse[ job[ "Method" ], response ] ];
+
+completeJobResponse[ _Association, response_Association ] :=
+    response;
+
+completeJobResponse // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

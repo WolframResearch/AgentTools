@@ -55,7 +55,7 @@ the function issues a message and returns a `Failure`.
 | `"Port"` | `Automatic` | `Automatic` (a free port chosen by the system) or an integer from 1 to 65535. The server always binds `127.0.0.1`. |
 | `"Path"` | `"/mcp"` | The endpoint path. Requests are routed on the path alone (OpenCode appends `?codemode=false`); other paths get a 404. |
 | `"Authentication"` | `Automatic` | `Automatic`, `None`, a token string, or a function; see [Authentication](#authentication). |
-| `"EvaluationFunction"` | `Automatic` | How `tools/call` and `prompts/get` are evaluated; see [Evaluation Function](#evaluation-function). `Automatic` evaluates them at once, in the handler (`#1[ ] &`). |
+| `"EvaluationFunction"` | `Automatic` | How `tools/call` and `prompts/get` are evaluated; see [Evaluation Function](#evaluation-function). `Automatic` evaluates them at once, in the handler. |
 | `"KeepAliveInterval"` | `15` | Seconds between the keep-alive comments of a pending call's event stream, or `None` for none. |
 | `"ToolOptions"` | `Automatic` | The tool options (`$toolOptions`) used for tool evaluations: `Automatic` uses `MCP_TOOL_OPTIONS`, as the stdio server does, or an association of per-tool option associations. See [Tool Options](#tool-options). |
 
@@ -99,55 +99,82 @@ the handler only frames requests and answers the cheap methods itself:
 | `initialize`, `ping`, `tools/list`, `prompts/list`, `resources/list`, `resources/read`, unknown methods | Answered in the handler with `handleMethod`. These are cheap and pure, and OpenCode's `session/new` waits for `initialize` and `tools/list`. |
 | Notifications, JSON-RPC responses from the client, and requests without an `id` (or with a null one) | 202 with no body. `notifications/cancelled` cancels the matching call. Only `notifications/...` methods are dispatched: a request without an `id` is never evaluated, so a `tools/call` can neither run in the handler nor bypass the evaluation function. |
 | Anything else, such as an `id` with a `method` that is not a string | 400 with a JSON-RPC error -32600 that carries the message's `id`: its client may be waiting for a response to it. |
-| `tools/call`, `prompts/get` | Deferred: handed to the evaluation function. Calls with malformed parameters (-32602), unknown prompts (-32602) and unknown tools (an error result) are answered at once. |
+| `tools/call`, `prompts/get` | Deferred: handed to the evaluation function. Calls with malformed parameters (-32602), unknown prompts (-32602) and unknown tools (an error result), and the calls that the standalone MCP server refuses because its license expired, are answered at once. |
 
 The server is stateless: it never assigns an `Mcp-Session-Id`, and each request is handled on its own, like the cloud
 transport (see [Cloud Deployment](cloud-deployment.md#stateless-evaluation-model)).
 
 ### Evaluation Function
 
-The evaluation function is called in the handler as `f[ run, info ]` for every deferred call. It must return quickly and
-make no front end calls; typically it puts the call in a queue that an ordinary (main-link) evaluation drains later.
+The evaluation function is called in the handler as `f[ info ]` for every deferred call. It must return quickly and
+make no front end calls; typically it puts the call in a queue that an ordinary (main-link) evaluation drains later, or
+submits it to another kernel. The evaluation of a call and its response are separate, so that only the response has to
+be made in the kernel that runs the server:
 
-`run` is a function of no arguments. `run[ ]` evaluates the call inside the server's state `Block`s (see
-[Isolation](#isolation-from-the-kernel)), converts the result, writes the HTTP response, and returns the JSON-RPC
-response association that was sent. Only the first call does anything: if the call was already answered, rejected or
-cancelled, its client disconnected, or the server stopped, `run[ ]` evaluates nothing and returns `Null`. Tool code
-runs under `CheckAbort`, so an abort (the user's Alt+.) gives a tool result with `"isError" -> True` and the text "The
-tool call was aborted by the user." (for `prompts/get`, a JSON-RPC error) instead of aborting `run[ ]`; writing the
-response cannot be aborted. If the call was cancelled or rejected while it was running, the result is discarded and
-nothing is written, but `run[ ]` still returns it.
+```wl
+evaluateInSubkernel[ KeyValuePattern @ { "EvaluationExpression" -> HoldCompleteForm[ eval_ ], "ResponseFunction" -> respond_ } ] :=
+    LocalSubmit[
+        eval,
+        HandlerFunctions     -> <| "TaskFinished" -> Function[ respond[ #EvaluationResult ] ] |>,
+        HandlerFunctionsKeys -> { "EvaluationResult" }
+    ];
 
-A response is encoded before anything is written. A result that cannot be encoded as JSON (a tool result can hold
-values that JSON cannot represent, such as `Missing[ ]`) is answered with an error instead: a tool result with
-`"isError" -> True` and the text "The result of this call could not be encoded as JSON." (for `prompts/get`, a JSON-RPC
-error), which `run[ ]` then returns. If the response cannot be written (the client is gone), the connection is closed.
-So a client never waits for a response that will not come.
+StartMCPSocketServer[ server, "EvaluationFunction" -> evaluateInSubkernel ]
+```
+
+`LocalSubmit` sends no definitions, so the other kernel must be able to evaluate the tool.
 
 `info` is an association:
 
 | Key | Value |
 |-----|-------|
+| `"EvaluationExpression"` | The call's evaluation, held in `HoldCompleteForm`: `HoldCompleteForm[ tool[ arguments ] ]` for `tools/call`, where `tool` is the server's `LLMTool` and `arguments` the arguments association; for `prompts/get`, the expression that gives the prompt's content (`HoldCompleteForm[ f[ arguments ] ]` for a function prompt, `HoldCompleteForm[ TemplateApply[ template, arguments ] ]` for a template, and the content itself otherwise). It holds no code of the server, so it can be evaluated anywhere, in any kernel that can evaluate the tool (see [Tool Options](#tool-options) for the built-in tools and prompts). |
+| `"ResponseFunction"` | `respond[ result ]` makes the response from the value of the evaluation expression, writes it, and gives the JSON-RPC response association that was sent. It must be called in the kernel that runs the server, from any evaluation there. |
 | `"Method"` | `"tools/call"` or `"prompts/get"` |
 | `"Name"` | The tool or prompt name |
 | `"Arguments"` | The arguments association |
+| `"Tool"` | For `tools/call`: the server's `LLMTool`, as the server defines it |
+| `"Prompt"` | For `prompts/get`: the prompt's data (an association with `"Name"`, `"Type"`, `"Content"`, ...) |
 | `"RequestID"` | The JSON-RPC request ID |
 | `"Token"` | The request's bearer token, or `None` |
 | `"Server"` | The `MCPSocketServerObject` |
 | `"ReceivedAt"` | `AbsoluteTime[ ]` when the request arrived |
-| `"Reject"` | `rej[ message ]` answers the call without running it: an error tool result with that text (`prompts/get`: JSON-RPC error -32603 with that message). Gives the response sent, or `Null` if the call was no longer active. |
+| `"Reject"` | `rej[ message ]` answers the call without a result: an error tool result with that text (`prompts/get`: JSON-RPC error -32603 with that message). Gives the response sent, or `Null` if the call was no longer active. |
 | `"ActiveQ"` | `act[ ]` gives `False` once the call has been answered, rejected or cancelled, its server stopped, or its client disconnected. |
 
-`run[ ]`, `rej[ ]` and `act[ ]` can be called from any evaluation, including a preemptive one such as a scheduled
-task; like every entry point of the server they return their failures rather than throw them (see
-[Threading](#threading)).
+The default evaluation function (`Automatic`) evaluates the expression in the handler, inside the server's state
+`Block`s (see [Isolation](#isolation-from-the-kernel)) and under `CheckAbort` (prompts also under `Quiet`, as the stdio
+server evaluates them), and applies the response function to its value. With another evaluation function, the
+expression is evaluated wherever that function evaluates it, without the server's state: `$MCPTransport` and
+`$MCPEvaluationEnvironment` are only bound by the default evaluation function, and the built-in tools and prompts carry
+the rest of the state they need (see [Tool Options](#tool-options)).
 
-`run[ ]` never leaves a call unanswered, even when AgentTools fails internally (such failures are logged, see
-[Limitations](#limitations)). An internal failure while the call is evaluated is answered with a JSON-RPC error -32603
-("Internal error"), which `run[ ]` returns like any other response. Only an internal failure while `run[ ]` claims or
-answers the call makes it return a `Failure`, and the call is finished all the same: a call that could not be claimed
-is answered with the same internal error, and if a response could not be written, the connection is closed, so the
-client fails at once. Either way, once `run[ ]` has returned, `act[ ]` gives `False` and `rej[ ]` does nothing.
+The response function converts the result as the stdio server does (`toolCallResult`, which rasterizes graphics: in a
+front end kernel that needs the front end, so call it where front end calls are allowed), with the server's state
+bound. A failure value (`Failure[...]`) gives a tool result with `"isError" -> True`, and `$Aborted` gives a tool result
+with `"isError" -> True` and the text "The tool call was aborted by the user." (for `prompts/get`, a JSON-RPC error).
+An abort while the response is made gives that aborted response too; writing the response cannot be aborted. Only the
+first call does anything: if the call was already answered, rejected or cancelled, its client disconnected, or the
+server stopped, `respond[ result ]` does nothing and returns `Null`. If the call was cancelled or rejected while the
+response was made, nothing is written, but `respond[ result ]` still returns the response.
+
+A response is encoded before anything is written. A result that cannot be encoded as JSON (a tool result can hold
+values that JSON cannot represent, such as `Missing[ ]`) is answered with an error instead: a tool result with
+`"isError" -> True` and the text "The result of this call could not be encoded as JSON." (for `prompts/get`, a JSON-RPC
+error), which the response function then returns. If the response cannot be written (the client is gone), the
+connection is closed. So a client never waits for a response that will not come.
+
+The response, `Reject` and `ActiveQ` functions can be called from any evaluation in the server's kernel, including a
+preemptive one such as a scheduled task or a task's handler function; like every entry point of the server they
+return their failures rather than throw them (see [Threading](#threading)).
+
+The response function never leaves a call unanswered, even when AgentTools fails internally (such failures are logged,
+see [Limitations](#limitations)). An internal failure while the response is made is answered with a JSON-RPC error
+-32603 ("Internal error"), which the response function returns like any other response. Only an internal failure while
+it claims or answers the call makes it return a `Failure`, and the call is finished all the same: a call that could not
+be claimed is answered with the same internal error, and if a response could not be written, the connection is closed,
+so the client fails at once. Either way, once the response function has returned, `act[ ]` gives `False` and `rej[ ]`
+does nothing.
 
 If `f` fails with a `Throw` or an abort, the call is rejected. `f` is normally called from the handler; for a request
 that was pipelined behind a deferred call on the same connection, it is called when that earlier call finishes (from
@@ -158,16 +185,23 @@ A queue drained on the main link of a front end kernel, as Chatbook does it (in 
 ```wl
 StartMCPSocketServer[
     server,
-    "EvaluationFunction" -> Function[ { run, info }, PreemptProtect @ AppendTo[ $queue, { run, info } ]; wakeDrain[ ] ]
+    "EvaluationFunction" -> Function[ info, PreemptProtect @ AppendTo[ $queue, info ]; wakeDrain[ ] ]
 ];
 
 drain[ ] := While[ $queue =!= { },
-    With[ { job = First @ $queue },
+    With[ { info = First @ $queue },
         $queue = Rest @ $queue;
-        If[ job[[ 2 ]][ "ActiveQ" ][ ], job[[ 1 ]][ ] ]
+        If[ info[ "ActiveQ" ][ ],
+            info[ "ResponseFunction" ][ CheckAbort[ ReleaseHold @ info[ "EvaluationExpression" ], $Aborted ] ]
+        ]
     ]
 ];
 ```
+
+A built-in tool catches its own failures (its value is then a `Failure`) only when it is not evaluated inside an
+evaluation of AgentTools, which already has an error scope. So an evaluation function that evaluates the expression
+itself, in the handler, gets the call rejected when a built-in tool fails; the default evaluation function handles
+this.
 
 ### Response Modes
 
@@ -206,7 +240,7 @@ request that they refuse is answered at once, and its body is never buffered.
 | Authentication | 401 with `WWW-Authenticate: Bearer` |
 | `Accept` allows `application/json` or `text/event-stream` (an absent `Accept` allows JSON) | 406 |
 | The body is a single JSON-RPC message | 400 with a JSON-RPC error: -32700 for invalid JSON, -32600 for anything but an object (batches were removed in MCP 2025-06-18) |
-| A `MCP-Protocol-Version` header on requests other than `initialize` names a supported version | 400 with a JSON-RPC error -32600 |
+| A modern (2026-07-28) request has valid `_meta` fields and the standard headers `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` that mirror its body; on other messages except `initialize`, a `MCP-Protocol-Version` header names a supported version | 400 with a JSON-RPC error: -32602, -32020 or -32022 (see [Protocol Versions](protocol-versions.md#errors)) |
 
 Every one of these errors closes the connection (`Connection: close`). So a client that may not use the server can
 neither make it buffer a body nor make it queue responses that the client never reads (`SocketWriteMessage` never
@@ -276,8 +310,8 @@ does not show it.
 
 ## Isolation from the Kernel
 
-Every request, and every `run[ ]`, `Block`s the server session globals that the transport-agnostic code uses:
-`$MCPTransport` (`"StreamableHTTP"`), `$MCPEvaluationEnvironment` (`"Local"`), `$currentMCPServer`, `$mcpEvaluation`,
+Every request, the default evaluation function, and every response function `Block` the server session globals that
+the transport-agnostic code uses: `$MCPTransport` (`"StreamableHTTP"`), `$MCPEvaluationEnvironment` (`"Local"`), `$currentMCPServer`, `$mcpEvaluation`,
 `$clientName`, `$clientSupportsUI` and `$clientSupportsRoots` (both `False`: MCP Apps and roots are not supported, so
 `mcpAppsEnabledQ` is `False` as well, and `initialize` never advertises the MCP Apps extension), `$toolList`,
 `$llmTools`, `$promptList`, `$promptLookup`, `$toolOptions`, `$logFile` and `$Messages`. So nothing a
@@ -298,16 +332,25 @@ the server uses the `"Local"` method (a sandboxed subkernel) when the method is 
 `"ToolOptions" -> Automatic` also instead of a `"Session"` from `MCP_TOOL_OPTIONS`. An explicit `"Session"` in the
 `"ToolOptions"` option is kept.
 
+The code of the built-in tools and prompts (`$DefaultMCPTools`, `$DefaultMCPPrompts`) reads state that only the
+server's state binds: the tool options (`$toolOptions`) and whether it runs in an MCP server (`$mcpEvaluation`, which
+makes the Wolfram|Alpha results give their images as image content). An evaluation expression can be evaluated
+anywhere, so in the evaluation expressions the built-in tools and prompts carry this state themselves: their function
+is wrapped in a `Block` of `$toolOptions` (with the server's options as literal values) and `$mcpEvaluation`. Other tools
+and prompts, such as user-defined ones, are given exactly as the server defines them. `"Tool"` and `"Prompt"` are always
+the tool and prompt as the server defines them.
+
 ## Threading
 
 - Every entry point (`StartMCPSocketServer`, the object's properties and `DeleteObject`, the handler, the maintenance
-  task, and `run[ ]`, `rej[ ]` and `act[ ]`) starts an error scope of its own (`catchTopIsolated`). Any of them can be
+  task, and the response, `Reject` and `ActiveQ` functions) starts an error scope of its own (`catchTopIsolated`). Any of them can be
   a preemptive evaluation that interrupts an evaluation inside another AgentTools function, whose `catchTop` it would
   otherwise share: its failures would be thrown into that evaluation, which would also inherit its failure state.
-- The handler and the maintenance task are preemptive evaluations that never preempt each other. `run[ ]`, `rej[ ]`,
-  `act[ ]`, `StartMCPSocketServer` and `DeleteObject` can run in ordinary evaluations, which handlers can preempt at
-  any evaluation step, so every change they make to the server's state (and every write to a client) is wrapped in
-  `PreemptProtect`. The tool evaluation itself is not, so the server keeps answering requests while a tool runs.
+- The handler and the maintenance task are preemptive evaluations that never preempt each other. The response,
+  `Reject` and `ActiveQ` functions, `StartMCPSocketServer` and `DeleteObject` can run in ordinary evaluations, which
+  handlers can preempt at any evaluation step, so every change they make to the server's state (and every write to a
+  client) is wrapped in `PreemptProtect`. Making a response is not, and the evaluation expression is evaluated outside
+  the server altogether, so the server keeps answering requests while a tool runs.
 - Nothing may escape the handler: an uncaught `Throw` would end, and an `Abort` would abort, the evaluation it
   interrupted. The handler body runs under `AbortProtect` and `CheckAll`.
 - With the default evaluation function, tools run in the handler, inside its `AbortProtect`. So Alt+. cannot abort a
