@@ -439,6 +439,73 @@ VerificationTest[
     SameTest -> SameQ,
     TestID   -> "CheckLLMKitRequirements-DisabledSkipsCheck"
 ]
+
+(* Without a cloud connection, the LLMKit check prompts to connect (in an interactive session outside of an MCP server,
+   at most once per session) and asks for a cloud account instead of an LLMKit subscription if the kernel is still not
+   connected. llmKitCloudCheck runs the check n times for a new server with the given default tool, in a kernel that has
+   never prompted. The keys of state (all False by default) mock the cloud state: "Connected" (initially), "Connects"
+   (whether CloudConnect connects), "Subscribed" (LLMKit), and "MCPEvaluation" (running in an MCP server). Returns the
+   check results and the number of prompts. *)
+llmKitCloudCheck[ tool_String, env_String, n_Integer, state_Association ] := Module[ { server, prompts = 0, results },
+    server = CreateMCPServer[
+        StringJoin[ "TestServer_LLMKitCloud_", CreateUUID[ ] ],
+        LLMConfiguration @ <| "Tools" -> { $DefaultMCPTools[ tool ] } |>
+    ];
+    results = Block[
+        {
+            $CloudConnected        = Lookup[ state, "Connected", False ],
+            $EvaluationEnvironment = env,
+            CloudConnect           = Function[ prompts++; If[ Lookup[ state, "Connects", False ], $CloudConnected = True ]; $Failed ],
+            Wolfram`AgentTools`Common`llmKitSubscribedQ = ( Lookup[ state, "Subscribed", False ] & ),
+            Wolfram`AgentTools`Common`getLLMKitInfo     = ( <| "buyNowUrl" -> "https://www.wolfram.com" |> & ),
+            Wolfram`AgentTools`Common`$mcpEvaluation    = Lookup[ state, "MCPEvaluation", False ],
+            Wolfram`AgentTools`InstallMCPServer`Private`$cloudConnectPrompted = False
+        },
+        Table[ Wolfram`AgentTools`InstallMCPServer`Private`checkLLMKitRequirements @ server, n ]
+    ];
+    DeleteObject @ server;
+    { results, prompts }
+];
+
+VerificationTest[
+    llmKitCloudCheck[ "WolframLanguageContext", "Script", 1, <| |> ],
+    { { "Suggested" }, 0 },
+    { AgentTools::CloudAccountSuggested },
+    SameTest -> SameQ,
+    TestID   -> "CheckLLMKitRequirements-NoCloudScript"
+]
+
+VerificationTest[
+    llmKitCloudCheck[ "WolframAlphaContext", "Session", 2, <| |> ],
+    { { Failure[ "AgentTools::CloudAccountRequired", _ ], Failure[ "AgentTools::CloudAccountRequired", _ ] }, 1 },
+    { AgentTools::CloudAccountRequired, AgentTools::CloudAccountRequired },
+    SameTest -> MatchQ,
+    TestID   -> "CheckLLMKitRequirements-NoCloudPromptsOnce"
+]
+
+VerificationTest[
+    llmKitCloudCheck[ "WolframLanguageContext", "Session", 1, <| "Connects" -> True |> ],
+    { { "Suggested" }, 1 },
+    { AgentTools::LLMKitSuggested },
+    SameTest -> SameQ,
+    TestID   -> "CheckLLMKitRequirements-PromptConnects"
+]
+
+(* Agent code can run in the stdio MCP server's own kernel, a "Session" kernel whose stdin is the MCP transport *)
+VerificationTest[
+    llmKitCloudCheck[ "WolframLanguageContext", "Session", 1, <| "MCPEvaluation" -> True |> ],
+    { { "Suggested" }, 0 },
+    { AgentTools::CloudAccountSuggested },
+    SameTest -> SameQ,
+    TestID   -> "CheckLLMKitRequirements-NoPromptInMCPServer"
+]
+
+VerificationTest[
+    llmKitCloudCheck[ "WolframAlphaContext", "Session", 1, <| "Connected" -> True, "Subscribed" -> True |> ],
+    { { None }, 0 },
+    SameTest -> SameQ,
+    TestID   -> "CheckLLMKitRequirements-ConnectedSubscribed"
+]
 (* :!CodeAnalysis::EndBlock:: *)
 
 (* ::**************************************************************************************************************:: *)

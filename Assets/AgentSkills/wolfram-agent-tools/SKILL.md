@@ -4,7 +4,7 @@ description: Use when the user wants to build, customize, or share Wolfram Langu
 compatibility: Requires a local Wolfram 15.0+ kernel, through the local Wolfram MCP server or wolframscript on PATH
 metadata:
   author: Wolfram Research
-  version: 2.2.25
+  version: 2.2.33
 ---
 
 # Wolfram Agent Tools

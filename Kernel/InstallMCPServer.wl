@@ -15,6 +15,7 @@ $enableLLMKit         = Automatic;
 $installToolOptions   = <| |>;
 $installMCPServerName = Automatic;
 $submitUsageData      = Automatic;
+$cloudConnectPrompted = False; (* Whether the LLMKit check has already prompted to connect to the cloud *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -591,9 +592,6 @@ checkLLMKitRequirements // beginDefinition;
 checkLLMKitRequirements[ obj_MCPServerObject ] /; $enableLLMKit === False :=
     None;
 
-checkLLMKitRequirements[ obj_MCPServerObject ] /; llmKitSubscribedQ[ ] :=
-    None;
-
 checkLLMKitRequirements[ obj_MCPServerObject ] :=
     checkLLMKitRequirements[ obj[ "Name" ], obj[ "Tools" ] ];
 
@@ -612,7 +610,13 @@ checkLLMKitRequirements[ name_String, tools: { ___LLMTool } ] := Enclose[
             True, None
         ];
 
-        issueLLMKitMessage[ name, result ]
+        Which[
+            result === None, None,
+            (* LLMKit subscriptions belong to Wolfram Cloud accounts, so ask for a cloud connection first *)
+            ! cloudConnectedQ[ ], issueCloudAccountMessage[ name, result ],
+            llmKitSubscribedQ[ ], None,
+            True, issueLLMKitMessage[ name, result ]
+        ]
     ],
     throwInternalFailure
 ];
@@ -633,8 +637,6 @@ checkLLMKitRequirements // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*issueLLMKitMessage*)
 issueLLMKitMessage // beginDefinition;
-
-issueLLMKitMessage[ name_String, None ] := None;
 
 issueLLMKitMessage[ name_String, "Required" ] := Enclose[
     throwFailure[
@@ -662,6 +664,47 @@ issueLLMKitMessage // endDefinition;
 
 $llmKitSubscribeURL  := getLLMKitInfo[ ][ "buyNowUrl" ];
 $llmKitSubscribeLink := Hyperlink[ "here", $llmKitSubscribeURL ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*issueCloudAccountMessage*)
+issueCloudAccountMessage // beginDefinition;
+
+issueCloudAccountMessage[ name_String, "Required" ] :=
+    throwFailure[ "CloudAccountRequired", name ];
+
+issueCloudAccountMessage[ name_String, "Suggested" ] := (
+    messagePrint[ "CloudAccountSuggested", name ];
+    "Suggested"
+);
+
+issueCloudAccountMessage // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*cloudConnectedQ*)
+(* Whether the kernel is connected to the Wolfram Cloud. If it isn't, and this is an interactive session, first prompts
+   the user to connect. The prompt is shown at most once per session, since DeployAgentTools[All] runs the LLMKit check
+   for each client. It is never shown while an MCP server evaluates a request ($mcpEvaluation): agent code can run in
+   the stdio server's own kernel, which is a "Session" kernel whose stdin is the MCP transport, so CloudConnect[]'s
+   terminal prompt would block the server and consume the client's next message. In other kernels that can't prompt,
+   such as a linked subkernel, CloudConnect[] returns $Failed right away with a message, which is silenced here. *)
+cloudConnectedQ // beginDefinition;
+
+cloudConnectedQ[ ] := (
+    If[ And[
+            ! TrueQ @ $CloudConnected,
+            $EvaluationEnvironment === "Session",
+            ! TrueQ @ $mcpEvaluation,
+            ! TrueQ @ $cloudConnectPrompted
+        ],
+        $cloudConnectPrompted = True;
+        Quiet @ CloudConnect[ ]
+    ];
+    TrueQ @ $CloudConnected
+);
+
+cloudConnectedQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
