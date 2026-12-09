@@ -282,7 +282,7 @@ The local `Wolfram` toolset already provides all three of these tools, so don't 
 
 ## Troubleshooting
 
-- **`LLMKitRequired` or `CloudAccountRequired`:** the local `WolframAlpha` toolset needs LLMKit (`CloudAccountRequired`: the kernel is not even connected to the Wolfram Cloud). Use the `Wolfram` toolset or Wolfram Cloud MCP instead.
+- **`LLMKitRequired` or `CloudAccountRequired`:** the local `WolframAlpha` toolset needs LLMKit (`CloudAccountRequired`: the kernel is not even connected to the Wolfram Cloud). Use the `Wolfram` toolset or Wolfram Cloud MCP instead. For `CloudAccountRequired` or `CloudAccountSuggested`, a user who has LLMKit can sign in to their Wolfram Cloud account in a Wolfram notebook and run the installation again. Don't evaluate `CloudConnect[]` yourself: it waits for the user to sign in interactively.
 - **`DeploymentExists`:** a Wolfram toolset is already deployed for that client and location. Use `OverwriteTarget -> True` to replace it.
 - **`AgentSkillNotInstalled` (warning):** a different skill with the same name already exists. Everything else was installed. Keep the existing skill, or ask the user before using `OverwriteTarget -> All`.
 - **`UnknownInstallLocation`:** the client has no known configuration file on this operating system (for example, Claude Desktop on Linux). Use a `File[...]` target.

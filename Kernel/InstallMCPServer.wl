@@ -683,12 +683,19 @@ issueCloudAccountMessage // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*cloudConnectedQ*)
-(* Whether the kernel is connected to the Wolfram Cloud. If it isn't, and this is an interactive session, first prompts
-   the user to connect. The prompt is shown at most once per session, since DeployAgentTools[All] runs the LLMKit check
-   for each client. It is never shown while an MCP server evaluates a request ($mcpEvaluation): agent code can run in
-   the stdio server's own kernel, which is a "Session" kernel whose stdin is the MCP transport, so CloudConnect[]'s
-   terminal prompt would block the server and consume the client's next message. In other kernels that can't prompt,
-   such as a linked subkernel, CloudConnect[] returns $Failed right away with a message, which is silenced here. *)
+(* Whether the kernel is connected to the Wolfram Cloud. If it isn't, and someone can answer a login prompt, first
+   prompts the user to connect. The prompt is shown at most once per session, since DeployAgentTools[All] runs the LLMKit
+   check for each client. CloudConnect[] shows a login dialog in a notebook front end and otherwise reads a verification
+   code from stdin, so it is not called:
+   - while an MCP server evaluates a request ($mcpEvaluation): agent code can run in the stdio server's own kernel, a
+     "Session" kernel whose stdin is the MCP transport, so the terminal prompt would block the server and consume the
+     client's next message;
+   - in a preemptive evaluation ($SynchronousEvaluation), such as the preferences dialog's PopupMenu: the login dialog
+     refuses to open there, so trying would only use up the once-per-session prompt;
+   - without a front end, unless stdin is a terminal: when stdin is a pipe ($BatchInput), e.g. in a kernel started with
+     RunProcess, the terminal prompt waits forever (TimeConstrained can't interrupt it), and a linked kernel ($Linked)
+     has no terminal.
+   CloudConnect[]'s own messages are silenced, since the caller issues a message about the cloud account instead. *)
 cloudConnectedQ // beginDefinition;
 
 cloudConnectedQ[ ] := (
@@ -696,6 +703,8 @@ cloudConnectedQ[ ] := (
             ! TrueQ @ $CloudConnected,
             $EvaluationEnvironment === "Session",
             ! TrueQ @ $mcpEvaluation,
+            ! TrueQ @ $SynchronousEvaluation,
+            TrueQ @ $Notebooks || ( ! TrueQ @ $BatchInput && ! TrueQ @ $Linked ),
             ! TrueQ @ $cloudConnectPrompted
         ],
         $cloudConnectPrompted = True;
