@@ -4,7 +4,7 @@ This document explains how MCP tools work in AgentTools and how to add new tools
 
 ## Overview
 
-MCP tools allow servers to expose callable functions to language models. Clients can discover available tools, view their parameter specifications, and invoke them with arguments. This follows the [MCP tools specification](https://modelcontextprotocol.io/specification/2025-11-25/server/tools.md).
+MCP tools allow servers to expose callable functions to language models. Clients can discover available tools, view their parameter specifications, and invoke them with arguments. This follows the [MCP tools specification](https://modelcontextprotocol.io/specification/2026-07-28/server/tools.md).
 
 Tools are designed to be model-controlled, meaning the LLM decides when and how to use them based on the conversation context and user requests.
 
@@ -27,6 +27,7 @@ The tools system provides:
 |----------|------|----------|-------------|
 | `"Name"` | String | Yes | Unique identifier for the tool |
 | `"DisplayName"` | String | No | Human-readable display name |
+| `"Annotations"` | Association | No | [Tool annotations](https://modelcontextprotocol.io/specification/2026-07-28/schema#toolannotations) such as `"readOnlyHint"`, included in the tool's `annotations` in `tools/list` along with the title from `"DisplayName"`. The spec makes every hint optional, but OpenAI requires `"readOnlyHint"`, `"destructiveHint"`, and `"openWorldHint"` on every tool of an app submitted to ChatGPT, so annotated built-in tools give these three |
 | `"Description"` | String | Yes | Detailed description of what the tool does |
 | `"Function"` | Symbol | Yes | The Wolfram Language function to call |
 | `"Parameters"` | List | Yes | Parameter specifications (see below) |
@@ -109,6 +110,12 @@ $DefaultMCPTools = <|
 | `MCPAppsTest` | Diagnostic tool for testing the MCP Apps pipeline | (available, not in default servers) |
 
 > **Note:** When a client supports the `io.modelcontextprotocol/ui` extension, the `WolframAlpha` and `WolframLanguageEvaluator` tools are automatically enhanced with UI capabilities (e.g., deploying cloud notebooks and returning `_meta` with `notebookUrl`). See [mcp-apps.md](mcp-apps.md) for details.
+
+#### License Tools
+
+| Tool | Description | Server |
+|------|-------------|--------|
+| `WolframLicenseStatus` | Reports the status of the standalone MCP server's time-limited license: expiration date, days remaining, and instructions URL | (available, not in default servers; added automatically under a [time-limited license](#environment-specific-overrides)) |
 
 ## Tool Definition Format
 
@@ -401,9 +408,13 @@ $writeNotebookCloudOverrides = <|
 |>;
 ```
 
+A third exported symbol describes the client: `$MCPClientSupportsUI` is `True` while handling a request from a client that supports [MCP Apps](mcp-apps.md) (when MCP Apps are enabled on the server), and `False` otherwise. Unlike the two above, it can change from request to request, so tools read it when they are evaluated rather than through `"Overrides"`. For example, a custom tool that replaces a built-in UI tool (and so gets that tool's viewer, since viewers are attached by tool name) can use it to decide whether to deploy a notebook for the viewer.
+
 Overrides replace whole properties (e.g. the entire `"Parameters"` list); `<| |>` or `None` leaves the tool unchanged. They are applied by `initializeServerState` (both transports) and by `serverToolListData` (the cloud landing page's `/api/info`), not when a tool is evaluated directly, so `$DefaultMCPTools["WriteNotebook"]` always holds the local definition.
 
 Two further exported symbols describe the product rather than the transport: `$StandaloneMCPServer` is `True` when the kernel is the standalone MCP server product (a kernel that only runs the MCP server, without a full Mathematica installation), and `$StandaloneMCPServerInformation` holds the information that product publishes about itself. Both are set by the standalone application and are `False` and `<| |>` everywhere else; see [usage-data.md](usage-data.md#standalone-mcp-server).
+
+The standalone product runs under its own time-limited license, which the standalone application describes with keys of `$StandaloneMCPServerInformation`: `"ExpirationDate"`, `"Expired"`, `"InstructionsURL"`, `"ProductName"`, and `"WarningDays"` (default 14). License handling is on only when `"Expired"` or `"ExpirationDate"` is present, and the license is read again on every request (`licenseStatus` in `Kernel/Tools/LicenseStatus.wl`). With a license, the server appends the license status to the `initialize` instructions, adds the `WolframLicenseStatus` tool unless the server already lists it, fails every other tool call with an error result (without running the tool) and every prompt request with a JSON-RPC error once the license has expired, and appends a reminder to every other tool result while the days remaining are at most `"WarningDays"`. The standalone application detects license support with `KeyExistsQ[$DefaultMCPTools, "WolframLicenseStatus"]`, so the tool must keep that name and stay in `$DefaultMCPTools`. See [Specs/StandaloneLicense.md](../Specs/StandaloneLicense.md) for details.
 
 ## Tool Output Format
 
@@ -474,8 +485,8 @@ Tools can define configurable options that users can customize at install time v
 
 1. **Default values** are defined per-tool in `$defaultToolOptions` (alongside tool definitions in `Kernel/Tools/`)
 2. **User overrides** are passed via `"ToolOptions"` when calling `InstallMCPServer`
-3. **At install time**, options are serialized to the `MCP_TOOL_OPTIONS` environment variable in the server configuration
-4. **At runtime**, `$toolOptions` is populated from this environment variable at server startup
+3. **At install time**, options are serialized to the `MCP_TOOL_OPTIONS` environment variable in the server configuration (`toolOptionsJSONString` in `Kernel/Server/Shared.wl`). Values that JSON can't represent are written as their `InputForm` with a `_wl_` prefix, e.g. `None` as `"_wl_None"` and `Quantity[1, "Months"]` as `"_wl_Quantity[1, \"Months\"]"`, so they can't be confused with strings
+4. **At runtime**, `$toolOptions` is populated from this environment variable at server startup (`parseToolOptions`). Strings that start with `_wl_` are converted back with `ToExpression`, and all other strings stay strings (the string `"None"` is not the symbol `None`)
 5. **Tool code** reads options via `toolOptionValue[toolName, optionName]`, which falls back from user override to default
 
 ### Defining Default Options
@@ -516,9 +527,39 @@ $myOption := toolOptionValue[ "YourTool", "OptionName" ];
 | `"Method"` | String | `Automatic` | Evaluation method. `"Session"` uses the server kernel; `"Local"` spawns a separate sandboxed kernel; `"Cloud"` runs each evaluation in a fresh Wolfram Cloud kernel. `Automatic` means `"Cloud"` when the server itself runs in the cloud (see [cloud-deployment.md](cloud-deployment.md)) and `"Session"` otherwise. |
 | `"ImageExportMethod"` | String | `None` | How to export graphics. `None`, `"Local"`, `"Cloud"`, or `"CloudPublic"`. |
 | `"TimeConstraint"` | Integer | `60` | Default time limit (seconds) when the LLM doesn't specify `timeConstraint`. The LLM can still override this per-call. |
+| `"MemoryConstraint"` | Positive integer or `Automatic` | `Automatic` | Memory limit in bytes for each top-level input of an evaluation (`Infinity` for no limit). An input that exceeds it fails, and the inputs after it are skipped. `Automatic` uses Chatbook's default, 95% of the memory available when the input starts. Needs Chatbook 2.7.36+, and has no effect with older versions. With 2.7.36+, any other value (e.g. `0` or a real number) makes every evaluation fail. |
 | `"MaxSessionCount"` | Integer | `100` | Maximum number of saved evaluator sessions to keep (oldest pruned first; the current session is always kept). |
 | `"MaxSessionBytes"` | Integer | `1073741824` | Total byte budget for saved evaluator sessions. |
 | `"MaxSessionAge"` | Quantity | `Quantity[1, "Months"]` | Saved evaluator sessions older than this are pruned. |
+| `"AllowedReadPaths"` | Path spec | `Automatic` | Paths the `"Local"` sandbox kernel can read. See [Sandbox Permissions](#sandbox-permissions). |
+| `"AllowedWritePaths"` | Path spec | `Automatic` | Paths the `"Local"` sandbox kernel can write. |
+| `"AllowedExecutePaths"` | Path spec | `Automatic` | Programs and libraries the `"Local"` sandbox kernel can run (e.g. with `RunProcess`). |
+
+##### Sandbox Permissions
+
+The `"Allowed*Paths"` options set the file access permissions of the sandboxed kernel used by the `"Local"`
+method, and are passed to Chatbook's `WolframLanguageToolEvaluate` options of the same names. The other methods
+don't use them, but Chatbook checks them for every method, so an invalid value makes every evaluation fail. Each one
+takes a path string, a list of path strings, or one of these:
+
+- `Automatic`: Chatbook's defaults. Reading is allowed everywhere. Writing is limited to the temporary directory,
+  the paclet directories and some application data directories (including AgentTools' own, where sessions are
+  saved). Running programs is limited to components of the Wolfram installation and paclets.
+- `None`: nothing is allowed.
+- `All`: everything is allowed.
+
+Including `Automatic` in a list extends Chatbook's default list, e.g. `{Automatic, "C:/Users/me/project"}` (for
+`"AllowedReadPaths"` this replaces the "everywhere" default with a default list of Wolfram directories). A list
+without `Automatic` (or `None`) replaces the defaults entirely, which can break things the sandbox needs: reading
+the Wolfram installation, loading AgentTools inside the sandbox kernel (needed for sessions and `SymbolDefinition`),
+or saving sessions under `$UserBaseDirectory/ApplicationData/Wolfram/AgentTools`. Paths are used as given (no `~`
+or environment variable expansion). A path covers everything that starts with it, so a directory covers its
+contents, but `"C:/proj"` also covers `"C:/proj2"`.
+
+The permissions are applied when Chatbook starts the sandbox kernel, which then keeps them, so they are fixed for
+the lifetime of the server process. Since the kernel is usually started by session bookkeeping rather than by the
+user's code, every AgentTools call into the `"Local"` kernel passes them (see `sandboxPermissionOptions` in
+`Kernel/Tools/WolframLanguageEvaluator.wl`).
 
 ##### Sessions
 
@@ -590,6 +631,7 @@ InstallMCPServer[
 - `Kernel/Tools/SymbolDefinition.wl` - Symbol definition lookup tool
 - `Kernel/Tools/Notebooks.wl` - ReadNotebook and WriteNotebook tools
 - `Kernel/Tools/TestReport.wl` - Test runner tool
+- `Kernel/Tools/LicenseStatus.wl` - WolframLicenseStatus tool and the standalone MCP server's license status (`licenseStatus`, `licenseInstructions`)
 - `Kernel/Tools/CodeInspector/` - Code inspection tool
 - `Kernel/Tools/PacletDocumentation/` - Documentation editing tools
 - `Kernel/Tools/PacletTools/` - Paclet check/build/submit tools

@@ -1231,23 +1231,35 @@ handleSocketRequest // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*handleSocketRequest0*)
 (* The checks of the body, after those of the head (checkRequestHead). Each failed check Throws its result to
-   $socketResponseTag. *)
+   $socketResponseTag. The request is dispatched with "Modern" added: whether it is a modern (2026-07-28) request (see
+   docs/protocol-versions.md). *)
 handleSocketRequest0 // beginDefinition;
 
 handleSocketRequest0[ server_, sock_, request_ ] :=
-    Module[ { message },
+    Module[ { message, headers, method, modern, error },
 
         (* 6. A single JSON-RPC message; batches were removed from MCP in 2025-06-18. *)
         message = requestBodyJSON @ request;
         If[ message === $Failed, throwJSONRPCError[ sock, -32700, "Parse error" ] ];
         If[ ! AssociationQ @ message, throwJSONRPCError[ sock, -32600, "Invalid Request" ] ];
 
-        (* 7. The negotiated protocol version on requests after initialize. *)
-        If[ Lookup[ message, "method", None ] =!= "initialize" && ! supportedProtocolHeaderQ @ requestHeaders @ request,
-            throwJSONRPCError[ sock, -32600, "Unsupported MCP-Protocol-Version" ]
+        (* 7. The protocol version, as in the cloud transport (runCloudMCPServer0): a modern request must carry valid
+              _meta fields and the standard headers that mirror its body, and a present MCP-Protocol-Version header
+              of any other message except initialize must name a supported version. *)
+        headers = requestHeaders @ request;
+        method  = Lookup[ message, "method", None ];
+        modern  = modernHTTPRequestQ[ headers, message ];
+        error   = Which[
+            modern,
+                modernHTTPRequestError[ headers, method, message ],
+            method =!= "initialize" && ! supportedProtocolHeaderQ @ headers,
+                unsupportedProtocolVersionError @ protocolVersionHeader @ headers,
+            True,
+                None
         ];
+        If[ AssociationQ @ error, throwJSONRPCError[ sock, error, Lookup[ message, "id", Null ] ] ];
 
-        dispatchSocketMessage[ server, sock, request, message ]
+        dispatchSocketMessage[ server, sock, <| request, "Modern" -> modern |>, message ]
     ];
 
 handleSocketRequest0 // endDefinition;
@@ -1256,13 +1268,17 @@ handleSocketRequest0 // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*throwJSONRPCError*)
 (* A 400 whose body is a JSON-RPC error, with the id of the message if it has a valid one. Like the refusals of request
-   heads, it closes the connection: MCP clients never cause it. *)
+   heads, it closes the connection: MCP clients only cause it with a protocol version that the server does not
+   support. *)
 throwJSONRPCError // beginDefinition;
 
 throwJSONRPCError[ sock_, code_Integer, text_String ] :=
     throwJSONRPCError[ sock, code, text, Null ];
 
 throwJSONRPCError[ sock_, code_Integer, text_String, id_ ] :=
+    throwJSONRPCError[ sock, <| "code" -> code, "message" -> text |>, id ];
+
+throwJSONRPCError[ sock_, error_Association, id_ ] :=
     Throw[
         writeHTTPResponse[
             sock,
@@ -1273,7 +1289,7 @@ throwJSONRPCError[ sock_, code_Integer, text_String, id_ ] :=
                 <|
                     "jsonrpc" -> "2.0",
                     "id"      -> If[ StringQ @ id || NumberQ @ id, id, Null ],
-                    "error"   -> <| "code" -> code, "message" -> text |>
+                    "error"   -> error
                 |>
             ],
             False
@@ -1324,7 +1340,7 @@ acceptNotification // beginDefinition;
 acceptNotification[ server_, sock_, request_, method_, message_, req_ ] := (
     If[ method === "notifications/cancelled", cancelSocketJobs[ server, request[ "Token" ], message ] ];
     If[ StringQ @ method && StringStartsQ[ method, "notifications/" ],
-        withSocketRequestState[ server, catchAlways @ handleMethod[ method, message, req ] ]
+        withSocketRequestState[ server, catchAlways @ handleRequest[ method, message, req ] ]
     ];
     writeHTTPResponse[ sock, 202, { }, "", request[ "KeepAlive" ] ];
     None
@@ -1335,15 +1351,17 @@ acceptNotification // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*answerSocketRequest*)
+(* A modern request for a method that the server does not implement gets its error with a 404 (responseStatus). *)
 answerSocketRequest // beginDefinition;
 
 answerSocketRequest[ server_, sock_, request_, method_, message_, req_ ] :=
-    With[ { response = withSocketRequestState[ server, catchAlways @ handleMethod[ method, message, req ] ] },
+    With[ { response = withSocketRequestState[ server, catchAlways @ handleRequest[ method, message, req ] ] },
         writeJSONRPCResponse[
             sock,
             request[ "ContentType" ],
             If[ AssociationQ @ response, response, internalErrorResponse @ req ],
-            request[ "KeepAlive" ]
+            request[ "KeepAlive" ],
+            responseStatus[ TrueQ @ request[ "Modern" ], response ]
         ];
         None
     ];
@@ -1648,7 +1666,7 @@ evaluateSocketJob[ server_Association, job_Association ] :=
             server,
             CheckAbort[
                 Replace[
-                    catchAlways @ handleMethod[ job[ "Method" ], job[ "Message" ], req ],
+                    catchAlways @ handleRequest[ job[ "Method" ], job[ "Message" ], req ],
                     Except[ _Association ] :> internalErrorResponse @ req
                 ],
                 abortedResponse[ job[ "Method" ], req ]
@@ -2069,11 +2087,15 @@ writeHTTPError // endDefinition;
 writeJSONRPCResponse // beginDefinition;
 
 writeJSONRPCResponse[ sock_, type_String, response_Association, keepAlive_ ] :=
+    writeJSONRPCResponse[ sock, type, response, keepAlive, 200 ];
+
+writeJSONRPCResponse[ sock_, type_String, response_Association, keepAlive_, status_Integer ] :=
     writeJSONRPCBody[
         sock,
         type,
         Last @ encodeJSONRPCResponse[ type, response, internalErrorResponse @ KeyTake[ response, { "jsonrpc", "id" } ] ],
-        keepAlive
+        keepAlive,
+        status
     ];
 
 writeJSONRPCResponse // endDefinition;
@@ -2081,11 +2103,14 @@ writeJSONRPCResponse // endDefinition;
 
 writeJSONRPCBody // beginDefinition;
 
-writeJSONRPCBody[ sock_, "application/json", body_String, keepAlive_ ] :=
-    writeHTTPResponse[ sock, 200, { "Content-Type" -> "application/json" }, body, keepAlive ];
+writeJSONRPCBody[ sock_, type_String, body_String, keepAlive_ ] :=
+    writeJSONRPCBody[ sock, type, body, keepAlive, 200 ];
 
-writeJSONRPCBody[ sock_, "text/event-stream", body_String, keepAlive_ ] :=
-    writeHTTPResponse[ sock, 200, { "Content-Type" -> "text/event-stream", "Cache-Control" -> "no-cache" }, body, keepAlive ];
+writeJSONRPCBody[ sock_, "application/json", body_String, keepAlive_, status_Integer ] :=
+    writeHTTPResponse[ sock, status, { "Content-Type" -> "application/json" }, body, keepAlive ];
+
+writeJSONRPCBody[ sock_, "text/event-stream", body_String, keepAlive_, status_Integer ] :=
+    writeHTTPResponse[ sock, status, { "Content-Type" -> "text/event-stream", "Cache-Control" -> "no-cache" }, body, keepAlive ];
 
 writeJSONRPCBody // endDefinition;
 

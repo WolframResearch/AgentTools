@@ -41,6 +41,11 @@ $maxCharacterCount := toolOptionValue[ "WolframLanguageEvaluator", "MaxCharacter
 $maxSessionCount   := toolOptionValue[ "WolframLanguageEvaluator", "MaxSessionCount" ];
 $maxSessionBytes   := toolOptionValue[ "WolframLanguageEvaluator", "MaxSessionBytes" ];
 $maxSessionAge     := toolOptionValue[ "WolframLanguageEvaluator", "MaxSessionAge"   ];
+$memoryConstraint  := toolOptionValue[ "WolframLanguageEvaluator", "MemoryConstraint" ];
+
+$allowedReadPaths    := toolOptionValue[ "WolframLanguageEvaluator", "AllowedReadPaths"    ];
+$allowedWritePaths   := toolOptionValue[ "WolframLanguageEvaluator", "AllowedWritePaths"   ];
+$allowedExecutePaths := toolOptionValue[ "WolframLanguageEvaluator", "AllowedExecutePaths" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -104,10 +109,15 @@ $defaultToolOptions[ "WolframLanguageEvaluator" ] = <|
     "Method"            -> Automatic,
     "ImageExportMethod" -> None,
     "TimeConstraint"    -> 60,
+    "MemoryConstraint"  -> Automatic, (* Automatic: Chatbook's default; older Chatbook versions (< 2.7.36) ignore it *)
     "MaxCharacterCount" -> 10000,
     "MaxSessionCount"   -> 100,
     "MaxSessionBytes"   -> 1073741824, (* 1 GB *)
-    "MaxSessionAge"     -> Quantity[ 1, "Months" ]
+    "MaxSessionAge"     -> Quantity[ 1, "Months" ],
+    (* Sandbox permissions for the "Local" method (Automatic: Chatbook's defaults; see sandboxPermissionOptions) *)
+    "AllowedReadPaths"    -> Automatic,
+    "AllowedWritePaths"   -> Automatic,
+    "AllowedExecutePaths" -> Automatic
 |>;
 
 (* ::**************************************************************************************************************:: *)
@@ -159,28 +169,30 @@ evaluateWolframLanguage0 // endDefinition;
    here: it becomes the "Line" option, which gives the line number of the first input. Chatbook's own
    per-kernel cloud line counter is seeded with it too, because before Chatbook 2.7.28 the option never
    reaches the cloud evaluator kernel that produces the label (see Cloud Sessions). The counter is then
-   advanced past every input the code contained (see Line Numbers). *)
+   advanced past every input the code contained (see Line Numbers).
+   "PropagateMessages" -> True makes Chatbook versions before WolframResearch/Chatbook#1960 report only the messages
+   that are printed (it also prints them in this kernel). Later versions do that without it and ignore the option, so
+   it can be removed once $minimumChatbookVersion has that change. *)
 chatbookToolEvaluate // beginDefinition;
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 chatbookToolEvaluate[ code_String, property_, timeConstraint_Integer ] :=
     With[ { line = $line++, lineQ = chatbookLinePropertyQ[ ] },
         Module[ { result },
-            result = Block[
-                { (* FIXME: Expose these as options in WolframLanguageToolEvaluate *)
-                    Wolfram`Chatbook`Sandbox`Private`$includeDefinitions = False,
-                    Wolfram`Chatbook`Sandbox`Private`$cloudLineNumber    = line
-                },
+            result = Block[ { Wolfram`Chatbook`Sandbox`Private`$cloudLineNumber = line },
                 catchAlways @ cb`WolframLanguageToolEvaluate[
                     code,
                     If[ lineQ, addLineProperty @ property, property ],
                     "Line"                  -> line,
                     "AppendRetryNotice"     -> False,
                     "AppendURIInstructions" -> False,
+                    "IncludeDefinitions"    -> False,
                     "MaxCharacterCount"     -> $maxCharacterCount,
+                    "MemoryConstraint"      -> $memoryConstraint,
                     "Method"                -> getEvaluatorMethod[ ],
                     "PropagateMessages"     -> True,
-                    "TimeConstraint"        -> timeConstraint
+                    "TimeConstraint"        -> timeConstraint,
+                    Sequence @@ sandboxPermissionOptions[ ]
                 ]
             ];
             $line = nextLineNumber[ result, line + 1 ];
@@ -198,6 +210,23 @@ getEvaluatorMethod[ ] := getEvaluatorMethod @ $evaluatorMethod;
 getEvaluatorMethod[ Automatic ] := If[ $CloudEvaluation, "Cloud", "Session" ];
 getEvaluatorMethod[ other_ ] := other;
 getEvaluatorMethod // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*sandboxPermissionOptions*)
+(* The file access permissions of the "Local" method's sandbox kernel (the other methods ignore them). Chatbook only
+   applies them when it starts that kernel, which then keeps them for its lifetime. Since the kernel is usually started
+   by session bookkeeping (localKernelEvaluate) before any user code runs, every call that can start it must pass
+   them. *)
+sandboxPermissionOptions // beginDefinition;
+
+sandboxPermissionOptions[ ] := {
+    "AllowedExecutePaths" -> $allowedExecutePaths,
+    "AllowedReadPaths"    -> $allowedReadPaths,
+    "AllowedWritePaths"   -> $allowedWritePaths
+};
+
+sandboxPermissionOptions // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -536,24 +565,11 @@ useEvaluatorKernel // endDefinition;
 
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
-(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 
 evaluateInLocalKernel // beginDefinition;
 evaluateInLocalKernel // Attributes = { HoldAllComplete };
 
-evaluateInLocalKernel[ eval_ ] :=
-    Block[ (* FIXME: Expose this as an option in WolframLanguageToolEvaluate *)
-        { Wolfram`Chatbook`Sandbox`Private`$includeDefinitions = False },
-        evaluateInLocalKernel0 @ eval
-    ];
-
-evaluateInLocalKernel // endDefinition;
-
-
-evaluateInLocalKernel0 // beginDefinition;
-evaluateInLocalKernel0 // Attributes = { HoldAllComplete };
-
-evaluateInLocalKernel0[ eval_ ] := Enclose[
+evaluateInLocalKernel[ eval_ ] := Enclose[
     Module[ { heldResult, result },
         ConfirmMatch[ initializePacletInLocalKernel[ ], Null, "InitializePacletInLocalKernel" ];
 
@@ -578,7 +594,7 @@ evaluateInLocalKernel0[ eval_ ] := Enclose[
     throwInternalFailure
 ];
 
-evaluateInLocalKernel0 // endDefinition;
+evaluateInLocalKernel // endDefinition;
 
 caughtWrapper // Attributes = { HoldAllComplete };
 
@@ -615,10 +631,23 @@ localKernelEvaluate // beginDefinition;
 localKernelEvaluate // Attributes = { HoldAllComplete };
 
 localKernelEvaluate[ eval_ ] /; chatbookLinePropertyQ[ ] :=
-    cb`WolframLanguageToolEvaluate[ HoldComplete @ eval, "Result", "Line" -> None, "Method" -> "Local" ];
+    cb`WolframLanguageToolEvaluate[
+        HoldComplete @ eval,
+        "Result",
+        "IncludeDefinitions" -> False,
+        "Line"               -> None,
+        "Method"             -> "Local",
+        Sequence @@ sandboxPermissionOptions[ ]
+    ];
 
 localKernelEvaluate[ eval_ ] :=
-    cb`WolframLanguageToolEvaluate[ HoldComplete @ WithCleanup[ eval, $Line-- ], "Result", "Method" -> "Local" ];
+    cb`WolframLanguageToolEvaluate[
+        HoldComplete @ WithCleanup[ eval, $Line-- ],
+        "Result",
+        "IncludeDefinitions" -> False,
+        "Method"             -> "Local",
+        Sequence @@ sandboxPermissionOptions[ ]
+    ];
 
 localKernelEvaluate // endDefinition;
 
@@ -912,18 +941,15 @@ enterSessionContextInKernel // endDefinition;
    Chatbook versions before 2.7.28: there the user's code runs in a persistent subkernel whose own $Line
    produces the In/Out label, and the "Line" option does not reach it. (For in-process methods the "Line"
    option drives the label directly, and newer Chatbook versions apply it in the subkernel too, so this is
-   a no-op.) Routed through evaluateInLocalKernel0 so it targets the subkernel; its $Line-- rollback
+   a no-op.) Routed through evaluateInLocalKernel so it targets the subkernel; its $Line-- rollback
    cancels the main-loop increment, leaving $Line set to exactly the next user line. Called at session
    boundaries (see withSession); within a session the subkernel's $Line then advances in lockstep with
    $line. *)
 syncEvalKernelLine // beginDefinition;
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::SuspiciousSessionSymbol:: *)
-(* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)
 syncEvalKernelLine[ line_Integer ] /; getEvaluatorMethod[ ] === "Local" && ! chatbookLinePropertyQ[ ] :=
-    Block[ { Wolfram`Chatbook`Sandbox`Private`$includeDefinitions = False },
-        With[ { n = line }, evaluateInLocalKernel0[ $Line = n ] ]
-    ];
+    With[ { n = line }, evaluateInLocalKernel[ $Line = n ] ];
 (* :!CodeAnalysis::EndBlock:: *)
 syncEvalKernelLine[ _Integer ] := Null;
 syncEvalKernelLine // endDefinition;

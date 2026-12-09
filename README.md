@@ -30,7 +30,7 @@ A Wolfram Language toolkit for integrating with AI agents and LLMs — providing
 - **MCP prompts** for enhanced context and workflows
 - **MCP Apps** for interactive UI resources in supported clients (e.g., embedded notebook viewers, Wolfram\|Alpha result displays)
 - **MCP Roots** support so the server, evaluator, and external tools (`TestReport` and similar) resolve relative paths against the client's project directory
-- **Agent Skills** for distributing Wolfram tools as portable skills to AI coding agents (Claude Code, Cursor, Gemini CLI, VS Code, and [more](https://agentskills.io/)); the built-in skills (wolfram-language, wolfram-alpha, wolfram-notebooks, wolfram-paclets, wolfram-debugging) ship with the paclet, and `DeployAgentTools` installs them together with the matching MCP server
+- **Agent Skills** for distributing Wolfram tools as portable skills to AI coding agents (Claude Code, Cursor, Gemini CLI, VS Code, and [more](https://agentskills.io/)); the built-in skills (wolfram-language, wolfram-alpha, wolfram-notebooks, wolfram-paclets, wolfram-debugging, wolfram-agent-tools) ship with the paclet, and `DeployAgentTools` installs them together with the matching MCP server
 - **Paclet extensions** allowing third-party paclets to contribute MCP tools, prompts, and servers via the `"AgentTools"` extension
 - **Docker image** for running the MCP server in a container without a local Wolfram Engine installation
 
@@ -227,6 +227,10 @@ While only `WolframAlphaContext` *requires* an [LLMKit subscription](https://www
 - **MCPAppsTest** - Diagnostic tool for testing the MCP Apps pipeline
 
 > **Note:** MCP Apps tools require a client that supports the `io.modelcontextprotocol/ui` extension. When UI support is available, the `WolframAlpha` and `WolframLanguageEvaluator` tools are automatically enhanced with interactive notebook viewers. See [docs/mcp-apps.md](docs/mcp-apps.md) for details.
+
+### License Tools
+
+- **WolframLicenseStatus** - Report the status of the standalone MCP server's time-limited license (added automatically to servers running under one)
 
 See [docs/tools.md](docs/tools.md) for detailed information about each tool.
 

@@ -12,7 +12,8 @@ Needs[ "Wolfram`AgentTools`Server`" ];
 (*Overview*)
 (*
     Transport-agnostic pieces of the MCP Streamable HTTP transport, shared by the cloud transport (Cloud.wl, which
-    receives requests through HTTPRequestData) and the socket transport (Socket.wl, which parses raw HTTP itself).
+    receives requests through HTTPRequestData) and the socket transport (Socket.wl, which parses raw HTTP itself),
+    including the validation of modern (2026-07-28) requests' standard headers (see docs/protocol-versions.md).
     Both represent a request as an association with the keys "Method", "Headers" (a list of rules or an association)
     and "BodyByteArray" (or "Body", a string), so the accessors below work for either one.
 
@@ -133,14 +134,120 @@ acceptedMediaTypes // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*supportedProtocolHeaderQ*)
-(* The MCP-Protocol-Version request header must name a supported revision on non-initialize requests.
+(* The MCP-Protocol-Version request header must name a supported revision on legacy non-initialize requests.
    An absent header is allowed (the spec says assume 2025-03-26, which is supported). *)
 supportedProtocolHeaderQ // beginDefinition;
-supportedProtocolHeaderQ[ headers_Association ] := supportedProtocolHeaderQ @ Lookup[ headers, "mcp-protocol-version", Missing[ "Absent" ] ];
+supportedProtocolHeaderQ[ headers_Association ] := supportedProtocolHeaderQ @ protocolVersionHeader @ headers;
 supportedProtocolHeaderQ[ _Missing ] := True;
 supportedProtocolHeaderQ[ version_String ] := MemberQ[ $supportedProtocolVersions, version ];
 supportedProtocolHeaderQ[ _ ] := False;
 supportedProtocolHeaderQ // endDefinition;
+
+protocolVersionHeader // beginDefinition;
+protocolVersionHeader[ headers_Association ] := Lookup[ headers, "mcp-protocol-version", Missing[ "Absent" ] ];
+protocolVersionHeader // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*modernHTTPRequestQ*)
+(* A request (not a notification) is modern when its body says so (see modernRequestQ in Shared.wl) or its
+   MCP-Protocol-Version header names a modern version, in which case a body without the modern _meta fields is
+   rejected as malformed. Notifications carry no per-request _meta fields and are always accepted. *)
+modernHTTPRequestQ // beginDefinition;
+
+modernHTTPRequestQ[ headers_Association, message_Association ] :=
+    With[ { method = Lookup[ message, "method", None ] },
+        And[
+            jsonRPCMessageType @ message === "Request",
+            method =!= "initialize",
+            modernRequestQ[ method, message ] || MemberQ[ $modernProtocolVersions, protocolVersionHeader @ headers ]
+        ]
+    ];
+
+modernHTTPRequestQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*modernHTTPRequestError*)
+(* The JSON-RPC error (sent with a 400) for a modern request with invalid _meta fields (see modernRequestError in
+   Shared.wl) or with standard request headers that are missing or don't match the body, or None for a valid request.
+   A protocol version in _meta that differs from the MCP-Protocol-Version header is a header mismatch, checked first
+   so that a legacy version in the body isn't reported as unsupported. Mcp-Param-* headers are not checked, since no
+   tool parameters are mirrored into headers (x-mcp-header). *)
+$mcpNameParameters = <| "tools/call" -> "name", "prompts/get" -> "name", "resources/read" -> "uri" |>;
+
+modernHTTPRequestError // beginDefinition;
+
+modernHTTPRequestError[ headers_Association, method_, message_ ] :=
+    With[ { version = requestMetaValue[ message, "protocolVersion" ] },
+        If[ StringQ @ version && version =!= protocolVersionHeader @ headers,
+            headerMismatchError[ "MCP-Protocol-Version" ],
+            Replace[ modernRequestError @ message, None :> headerMismatchError[ headers, method, message ] ]
+        ]
+    ];
+
+modernHTTPRequestError // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*headerMismatchError*)
+headerMismatchError // beginDefinition;
+
+headerMismatchError[ headers_Association, method_, message_ ] :=
+    Catch @ Module[ { expected },
+        expected = <|
+            "MCP-Protocol-Version" -> requestMetaValue[ message, "protocolVersion" ],
+            "Mcp-Method"           -> method,
+            If[ KeyExistsQ[ $mcpNameParameters, method ],
+                "Mcp-Name" -> Lookup[
+                    Replace[ Lookup[ message, "params" ], Except[ _Association ] :> <| |> ],
+                    $mcpNameParameters @ method,
+                    Missing[ "NotFound" ]
+                ],
+                Nothing
+            ]
+        |>;
+        KeyValueMap[
+            Function[ { name, value },
+                With[ { header = Lookup[ headers, ToLowerCase @ name, Missing[ "Absent" ] ] },
+                    (* Only Mcp-Name may be Base64-encoded: *)
+                    If[ If[ name === "Mcp-Name", decodeHeaderValue @ header, header ] =!= value || ! StringQ @ header,
+                        Throw @ headerMismatchError @ name
+                    ]
+                ]
+            ],
+            expected
+        ];
+        None
+    ];
+
+headerMismatchError[ name_String ] := <|
+    "code"    -> -32020,
+    "message" -> "Header mismatch: the " <> name <> " header is missing or does not match the request body"
+|>;
+
+headerMismatchError // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*decodeHeaderValue*)
+(* Mcp-Name values that are not plain ASCII are sent Base64-encoded as "=?base64?{UTF-8 bytes in Base64}?=". A value
+   that isn't valid Base64 gives $Failed, which never matches the body; bytes that aren't valid UTF-8 decode to a
+   string that won't match a body value in practice. *)
+decodeHeaderValue // beginDefinition;
+
+decodeHeaderValue[ value_String ] :=
+    Replace[
+        StringCases[ value, StartOfString ~~ "=?base64?" ~~ encoded___ ~~ "?=" ~~ EndOfString :> encoded ],
+        {
+            { encoded_ } :> Replace[ Quiet @ BaseDecode @ encoded, { bytes_ByteArray :> Quiet @ ByteArrayToString @ bytes, _ :> $Failed } ],
+            _            :> value
+        }
+    ];
+
+decodeHeaderValue[ value_ ] := value;
+
+decodeHeaderValue // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -194,6 +301,17 @@ makeResponseString[ "application/json", result_ ] :=
 makeResponseString[ "text/event-stream", result_ ] :=
     "data: " <> Developer`WriteRawJSONString[ sanitizeResponse @ result, "Compact" -> True ] <> "\n\n";
 makeResponseString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*responseStatus*)
+(* The HTTP status of a JSON-RPC response. The modern Streamable HTTP transport requires a 404 for a method the server
+   does not implement, which the JSON-RPC error body distinguishes from the 404 of a missing endpoint. Legacy requests
+   keep getting their errors in a 200. *)
+responseStatus // beginDefinition;
+responseStatus[ True, KeyValuePattern[ "error" -> KeyValuePattern[ "code" -> -32601 ] ] ] := 404;
+responseStatus[ _, _ ] := 200;
+responseStatus // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

@@ -148,8 +148,10 @@ BeginPackage[ "Wolfram`AgentTools`Common`" ];
 
 (* MCP server dispatch (shared by the local and cloud transports): *)
 `handleMethod;
+`handleRequest;
 `initializeServerState;
-`$preferredProtocolVersion;
+`$legacyProtocolVersions;
+`$modernProtocolVersions;
 `$supportedProtocolVersions;
 
 (* Output sanitization: *)
@@ -183,10 +185,16 @@ BeginPackage[ "Wolfram`AgentTools`Common`" ];
 `toolUIMetadata;
 `withToolUIMetadata;
 
+(* Standalone MCP server license (Tools/LicenseStatus.wl): *)
+`$licenseToolName;
+`licenseInstructions;
+`licenseStatus;
+
 (* Tool options: *)
 `$toolOptions;
 `$defaultToolOptions;
 `toolOptionValue;
+`toolOptionsJSONString;
 
 (* Paclet extension support: *)
 `clearPacletDefinitionCache;

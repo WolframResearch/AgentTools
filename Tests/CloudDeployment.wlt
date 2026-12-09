@@ -8,14 +8,14 @@ VerificationTest[
     Needs[ "Wolfram`AgentToolsTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/CloudDeployment.wlt:7,1-12,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`AgentTools`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/CloudDeployment.wlt:14,1-19,2"
+    TestID   -> "LoadContext"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -26,29 +26,22 @@ VerificationTest[
 (* ::Subsection::Closed:: *)
 (*Configuration*)
 
+(* Newest first, so the modern version is the one a client picks first from server/discover: *)
 VerificationTest[
     Wolfram`AgentTools`Common`$supportedProtocolVersions,
-    { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" },
+    { "2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" },
     SameTest -> MatchQ,
-    TestID   -> "SupportedProtocolVersions-Value@@Tests/CloudDeployment.wlt:29,1-34,2"
+    TestID   -> "SupportedProtocolVersions-Value"
 ]
 
 VerificationTest[
-    Wolfram`AgentTools`Common`$preferredProtocolVersion,
-    "2025-11-25",
+    {
+        Wolfram`AgentTools`Common`$modernProtocolVersions,
+        Wolfram`AgentTools`Common`$legacyProtocolVersions
+    },
+    { { "2026-07-28" }, { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" } },
     SameTest -> MatchQ,
-    TestID   -> "PreferredProtocolVersion-Value@@Tests/CloudDeployment.wlt:36,1-41,2"
-]
-
-(* Invariant: the preferred version must itself be supported. *)
-VerificationTest[
-    MemberQ[
-        Wolfram`AgentTools`Common`$supportedProtocolVersions,
-        Wolfram`AgentTools`Common`$preferredProtocolVersion
-    ],
-    True,
-    SameTest -> Equal,
-    TestID   -> "PreferredProtocolVersion-IsSupported@@Tests/CloudDeployment.wlt:44,1-52,2"
+    TestID   -> "ProtocolVersionEras-Value"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -60,15 +53,15 @@ VerificationTest[
     Wolfram`AgentTools`Server`Shared`Private`negotiateProtocolVersion[ "2024-11-05" ],
     "2024-11-05",
     SameTest -> MatchQ,
-    TestID   -> "NegotiateProtocolVersion-EchoOld@@Tests/CloudDeployment.wlt:59,1-64,2"
+    TestID   -> "NegotiateProtocolVersion-EchoOld"
 ]
 
-(* A supported version is echoed back verbatim (newest/preferred). *)
+(* A supported version is echoed back verbatim (latest legacy version). *)
 VerificationTest[
     Wolfram`AgentTools`Server`Shared`Private`negotiateProtocolVersion[ "2025-11-25" ],
     "2025-11-25",
     SameTest -> MatchQ,
-    TestID   -> "NegotiateProtocolVersion-EchoNew@@Tests/CloudDeployment.wlt:67,1-72,2"
+    TestID   -> "NegotiateProtocolVersion-EchoNew"
 ]
 
 (* Intermediate supported versions are echoed too. *)
@@ -76,23 +69,31 @@ VerificationTest[
     Wolfram`AgentTools`Server`Shared`Private`negotiateProtocolVersion /@ { "2025-06-18", "2025-03-26" },
     { "2025-06-18", "2025-03-26" },
     SameTest -> MatchQ,
-    TestID   -> "NegotiateProtocolVersion-EchoIntermediate@@Tests/CloudDeployment.wlt:75,1-80,2"
+    TestID   -> "NegotiateProtocolVersion-EchoIntermediate"
 ]
 
-(* An unsupported version falls back to the preferred version. *)
+(* An unsupported version falls back to the latest legacy version. *)
 VerificationTest[
     Wolfram`AgentTools`Server`Shared`Private`negotiateProtocolVersion[ "1999-01-01" ],
     "2025-11-25",
     SameTest -> MatchQ,
-    TestID   -> "NegotiateProtocolVersion-UnknownFallsBack@@Tests/CloudDeployment.wlt:83,1-88,2"
+    TestID   -> "NegotiateProtocolVersion-UnknownFallsBack"
 ]
 
-(* Non-string junk falls back to the preferred version rather than erroring. *)
+(* A modern version can't be negotiated with the legacy initialize handshake, so it also falls back. *)
+VerificationTest[
+    Wolfram`AgentTools`Server`Shared`Private`negotiateProtocolVersion[ "2026-07-28" ],
+    "2025-11-25",
+    SameTest -> MatchQ,
+    TestID   -> "NegotiateProtocolVersion-ModernFallsBack"
+]
+
+(* Non-string junk falls back to the latest legacy version rather than erroring. *)
 VerificationTest[
     Wolfram`AgentTools`Server`Shared`Private`negotiateProtocolVersion[ 12345 ],
     "2025-11-25",
     SameTest -> MatchQ,
-    TestID   -> "NegotiateProtocolVersion-NonStringFallsBack@@Tests/CloudDeployment.wlt:91,1-96,2"
+    TestID   -> "NegotiateProtocolVersion-NonStringFallsBack"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -107,7 +108,7 @@ VerificationTest[
     |>,
     "2025-06-18",
     SameTest -> MatchQ,
-    TestID   -> "NegotiateProtocolVersion-MessageSupported@@Tests/CloudDeployment.wlt:103,1-111,2"
+    TestID   -> "NegotiateProtocolVersion-MessageSupported"
 ]
 
 VerificationTest[
@@ -117,10 +118,10 @@ VerificationTest[
     |>,
     "2025-11-25",
     SameTest -> MatchQ,
-    TestID   -> "NegotiateProtocolVersion-MessageUnknown@@Tests/CloudDeployment.wlt:113,1-121,2"
+    TestID   -> "NegotiateProtocolVersion-MessageUnknown"
 ]
 
-(* A message with no protocolVersion falls back to the preferred version. *)
+(* A message with no protocolVersion falls back to the latest legacy version. *)
 VerificationTest[
     Wolfram`AgentTools`Server`Shared`Private`negotiateProtocolVersion @ <|
         "method" -> "initialize",
@@ -128,15 +129,15 @@ VerificationTest[
     |>,
     "2025-11-25",
     SameTest -> MatchQ,
-    TestID   -> "NegotiateProtocolVersion-MessageMissingVersion@@Tests/CloudDeployment.wlt:124,1-132,2"
+    TestID   -> "NegotiateProtocolVersion-MessageMissingVersion"
 ]
 
-(* An empty message falls back to the preferred version. *)
+(* An empty message falls back to the latest legacy version. *)
 VerificationTest[
     Wolfram`AgentTools`Server`Shared`Private`negotiateProtocolVersion @ <| |>,
     "2025-11-25",
     SameTest -> MatchQ,
-    TestID   -> "NegotiateProtocolVersion-EmptyMessage@@Tests/CloudDeployment.wlt:135,1-140,2"
+    TestID   -> "NegotiateProtocolVersion-EmptyMessage"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -151,7 +152,7 @@ VerificationTest[
     ][ "protocolVersion" ],
     "2024-11-05",
     SameTest -> MatchQ,
-    TestID   -> "InitResponse-EchoSupportedVersion@@Tests/CloudDeployment.wlt:147,1-155,2"
+    TestID   -> "InitResponse-EchoSupportedVersion"
 ]
 
 VerificationTest[
@@ -161,10 +162,10 @@ VerificationTest[
     ][ "protocolVersion" ],
     "2025-11-25",
     SameTest -> MatchQ,
-    TestID   -> "InitResponse-EchoPreferredVersion@@Tests/CloudDeployment.wlt:157,1-165,2"
+    TestID   -> "InitResponse-EchoPreferredVersion"
 ]
 
-(* An unsupported requested version falls back to the preferred version. *)
+(* An unsupported requested version falls back to the latest legacy version. *)
 VerificationTest[
     Wolfram`AgentTools`Server`Shared`Private`initResponse[
         "TestServer", "1.0.0", { }, { },
@@ -172,27 +173,27 @@ VerificationTest[
     ][ "protocolVersion" ],
     "2025-11-25",
     SameTest -> MatchQ,
-    TestID   -> "InitResponse-UnknownVersionFallsBack@@Tests/CloudDeployment.wlt:168,1-176,2"
+    TestID   -> "InitResponse-UnknownVersionFallsBack"
 ]
 
-(* No client message at all (4-arg form) yields the preferred version. *)
+(* No client message at all (4-arg form) yields the latest legacy version. *)
 VerificationTest[
     Wolfram`AgentTools`Server`Shared`Private`initResponse[
         "TestServer", "1.0.0", { }, { }
     ][ "protocolVersion" ],
     "2025-11-25",
     SameTest -> MatchQ,
-    TestID   -> "InitResponse-NoClientMessageUsesPreferred@@Tests/CloudDeployment.wlt:179,1-186,2"
+    TestID   -> "InitResponse-NoClientMessageUsesPreferred"
 ]
 
-(* An empty client message yields the preferred version. *)
+(* An empty client message yields the latest legacy version. *)
 VerificationTest[
     Wolfram`AgentTools`Server`Shared`Private`initResponse[
         "TestServer", "1.0.0", { }, { }, <| |>
     ][ "protocolVersion" ],
     "2025-11-25",
     SameTest -> MatchQ,
-    TestID   -> "InitResponse-EmptyClientMessageUsesPreferred@@Tests/CloudDeployment.wlt:189,1-196,2"
+    TestID   -> "InitResponse-EmptyClientMessageUsesPreferred"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -207,14 +208,14 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`$trackedFeatureList,
     { "MCPApps" },
     SameTest -> MatchQ,
-    TestID   -> "TrackedFeatureList-Value@@Tests/CloudDeployment.wlt:206,1-211,2"
+    TestID   -> "TrackedFeatureList-Value"
 ]
 
 VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`$idVersion,
     "1",
     SameTest -> MatchQ,
-    TestID   -> "IdVersion-Value@@Tests/CloudDeployment.wlt:213,1-218,2"
+    TestID   -> "IdVersion-Value"
 ]
 
 (* The single v1 tracked feature maps to bit position 0. *)
@@ -222,7 +223,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`$trackedFeatureIDs === <| "MCPApps" -> 0 |>,
     True,
     SameTest -> MatchQ,
-    TestID   -> "TrackedFeatureIDs-Value@@Tests/CloudDeployment.wlt:221,1-226,2"
+    TestID   -> "TrackedFeatureIDs-Value"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -237,7 +238,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "MakeSessionID-SingleFeature@@Tests/CloudDeployment.wlt:233,1-241,2"
+    TestID   -> "MakeSessionID-SingleFeature"
 ]
 
 (* The empty feature set totals to 0 and encodes as "1:0:<uuid>". *)
@@ -248,7 +249,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "MakeSessionID-EmptySet@@Tests/CloudDeployment.wlt:244,1-252,2"
+    TestID   -> "MakeSessionID-EmptySet"
 ]
 
 (* The Intersection guard drops an untracked feature before it can reach the bitfield, so a purely
@@ -260,7 +261,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "MakeSessionID-IntersectionGuardDropsUntracked@@Tests/CloudDeployment.wlt:256,1-264,2"
+    TestID   -> "MakeSessionID-IntersectionGuardDropsUntracked"
 ]
 
 (* The trailing component looks like a UUID (hexadecimal characters and hyphens). *)
@@ -271,7 +272,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "MakeSessionID-TrailingUUID@@Tests/CloudDeployment.wlt:267,1-275,2"
+    TestID   -> "MakeSessionID-TrailingUUID"
 ]
 
 (* The trailing UUID is fresh each call, so two encodings of the same feature set are not identical. *)
@@ -282,7 +283,7 @@ VerificationTest[
     ],
     False,
     SameTest -> MatchQ,
-    TestID   -> "MakeSessionID-UUIDMakesIDsUnique@@Tests/CloudDeployment.wlt:278,1-286,2"
+    TestID   -> "MakeSessionID-UUIDMakesIDsUnique"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -294,7 +295,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`getFeaturesFromSessionID[ "1:1:" <> CreateUUID[ ] ],
     { "MCPApps" },
     SameTest -> MatchQ,
-    TestID   -> "GetFeatures-SingleFeature@@Tests/CloudDeployment.wlt:293,1-298,2"
+    TestID   -> "GetFeatures-SingleFeature"
 ]
 
 (* Bitfield 0 decodes to no features. *)
@@ -302,7 +303,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`getFeaturesFromSessionID[ "1:0:" <> CreateUUID[ ] ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "GetFeatures-EmptySet@@Tests/CloudDeployment.wlt:301,1-306,2"
+    TestID   -> "GetFeatures-EmptySet"
 ]
 
 (* The Intersection guard drops only the untracked feature, keeping the tracked one. *)
@@ -313,7 +314,7 @@ VerificationTest[
         ],
     { "MCPApps" },
     SameTest -> MatchQ,
-    TestID   -> "GetFeatures-IntersectionGuardKeepsTracked@@Tests/CloudDeployment.wlt:309,1-317,2"
+    TestID   -> "GetFeatures-IntersectionGuardKeepsTracked"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -330,7 +331,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "SessionID-RoundTripAllSubsets@@Tests/CloudDeployment.wlt:325,1-334,2"
+    TestID   -> "SessionID-RoundTripAllSubsets"
 ]
 
 (* v1 tracks a single feature, but the codec is list-based so features can be appended later. These
@@ -351,7 +352,7 @@ VerificationTest[
     ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "SessionID-GenericMultiBitRoundTrip@@Tests/CloudDeployment.wlt:340,1-355,2"
+    TestID   -> "SessionID-GenericMultiBitRoundTrip"
 ]
 
 VerificationTest[
@@ -367,7 +368,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "SessionID-GenericMultiBitPacking@@Tests/CloudDeployment.wlt:357,1-371,2"
+    TestID   -> "SessionID-GenericMultiBitPacking"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -380,7 +381,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`getFeaturesFromSessionID[ "2:1:" <> CreateUUID[ ] ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "GetFeatures-WrongVersionFailsClosed@@Tests/CloudDeployment.wlt:379,1-384,2"
+    TestID   -> "GetFeatures-WrongVersionFailsClosed"
 ]
 
 (* A malformed ID with no colon delimiters decodes to no features. *)
@@ -388,7 +389,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`getFeaturesFromSessionID[ "garbage" ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "GetFeatures-MalformedFailsClosed@@Tests/CloudDeployment.wlt:387,1-392,2"
+    TestID   -> "GetFeatures-MalformedFailsClosed"
 ]
 
 (* An ID with too few colon-separated parts decodes to no features. *)
@@ -396,7 +397,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`getFeaturesFromSessionID[ "1:1" ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "GetFeatures-TooFewPartsFailsClosed@@Tests/CloudDeployment.wlt:395,1-400,2"
+    TestID   -> "GetFeatures-TooFewPartsFailsClosed"
 ]
 
 (* The empty string decodes to no features. *)
@@ -404,7 +405,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`getFeaturesFromSessionID[ "" ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "GetFeatures-EmptyStringFailsClosed@@Tests/CloudDeployment.wlt:403,1-408,2"
+    TestID   -> "GetFeatures-EmptyStringFailsClosed"
 ]
 
 (* A non-base-36 bitfield segment decodes to no features rather than reaching FromDigits, which
@@ -414,7 +415,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`getFeaturesFromSessionID[ "1:!:" <> CreateUUID[ ] ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "GetFeatures-NonBase36BitfieldFailsClosed@@Tests/CloudDeployment.wlt:413,1-418,2"
+    TestID   -> "GetFeatures-NonBase36BitfieldFailsClosed"
 ]
 
 (* An uppercase bitfield segment decodes to no features: the server only ever mints lowercase base
@@ -423,7 +424,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`getFeaturesFromSessionID[ "1:Z:" <> CreateUUID[ ] ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "GetFeatures-UppercaseBitfieldFailsClosed@@Tests/CloudDeployment.wlt:422,1-427,2"
+    TestID   -> "GetFeatures-UppercaseBitfieldFailsClosed"
 ]
 
 (* A numeric-looking but non-integer bitfield segment decodes to no features. *)
@@ -431,7 +432,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`getFeaturesFromSessionID[ "1:1.5:" <> CreateUUID[ ] ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "GetFeatures-NonIntegerBitfieldFailsClosed@@Tests/CloudDeployment.wlt:430,1-435,2"
+    TestID   -> "GetFeatures-NonIntegerBitfieldFailsClosed"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -496,7 +497,7 @@ VerificationTest[
     Wolfram`AgentTools`MCPServerObjectQ @ cloudTestServer,
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Fixture-ServerValid@@Tests/CloudDeployment.wlt:495,1-500,2"
+    TestID   -> "CloudHandler-Fixture-ServerValid"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -507,14 +508,14 @@ VerificationTest[
     MemberQ[ Wolfram`AgentTools`$AgentToolsProtectedNames, "Wolfram`AgentTools`RunCloudMCPServer" ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Export-Protected@@Tests/CloudDeployment.wlt:506,1-511,2"
+    TestID   -> "CloudHandler-Export-Protected"
 ]
 
 VerificationTest[
     MatchQ[ DownValues @ Wolfram`AgentTools`RunCloudMCPServer, { __ } ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Export-HasDefinition@@Tests/CloudDeployment.wlt:513,1-518,2"
+    TestID   -> "CloudHandler-Export-HasDefinition"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -525,21 +526,52 @@ VerificationTest[
     cloudStatus @ <| "Body" -> cloudInitBodyUI |>,
     200,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Method-POST-200@@Tests/CloudDeployment.wlt:524,1-529,2"
+    TestID   -> "CloudHandler-Method-POST-200"
 ]
 
 VerificationTest[
     cloudStatus @ <| "Method" -> "GET" |>,
     405,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Method-GET-405@@Tests/CloudDeployment.wlt:531,1-536,2"
+    TestID   -> "CloudHandler-Method-GET-405"
 ]
 
 VerificationTest[
     cloudStatus @ <| "Method" -> "DELETE" |>,
     405,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Method-DELETE-405@@Tests/CloudDeployment.wlt:538,1-543,2"
+    TestID   -> "CloudHandler-Method-DELETE-405"
+]
+
+(* A 405 response names the allowed method. *)
+VerificationTest[
+    Lookup[ KeyMap[ ToLowerCase, Association @ cloudRun[ <| "Method" -> "GET" |> ][ "Headers" ] ], "allow" ],
+    "POST",
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Method-405-Allow"
+]
+
+(* The GET and DELETE 405s ask Wolfram Cloud to cache them, keyed on the request method so that the cache never
+   answers a POST. Other methods are not cached. *)
+VerificationTest[
+    FilterRules[ Options @ cloudRun @ <| "Method" -> # |>, CachePersistence ] & /@ { "GET", "DELETE", "PUT" },
+    {
+        { CachePersistence -> { 604800, <| Method -> "GET" |> } },
+        { CachePersistence -> { 604800, <| Method -> "DELETE" |> } },
+        { }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Method-405-CachePersistence"
+]
+
+(* A POST response must never carry a cache hint: its result depends on the request body. *)
+VerificationTest[
+    With[ { resp = cloudRun @ <| "Body" -> cloudBody[ "tools/list", 1 ] |> },
+        { resp[ "StatusCode" ], FilterRules[ Options @ resp, CachePersistence ] }
+    ],
+    { 200, { } },
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Method-POST-NoCachePersistence"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -551,7 +583,7 @@ VerificationTest[
     cloudStatus @ <| "Body" -> cloudBody[ "ping", 1 ] |>,
     200,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Origin-Absent-Allowed@@Tests/CloudDeployment.wlt:550,1-555,2"
+    TestID   -> "CloudHandler-Origin-Absent-Allowed"
 ]
 
 (* A trusted Wolfram Cloud Origin is allowed. *)
@@ -562,7 +594,7 @@ VerificationTest[
     |>,
     200,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Origin-Trusted-Allowed@@Tests/CloudDeployment.wlt:558,1-566,2"
+    TestID   -> "CloudHandler-Origin-Trusted-Allowed"
 ]
 
 (* A cross-site Origin is rejected (DNS-rebinding protection). *)
@@ -573,7 +605,7 @@ VerificationTest[
     |>,
     403,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Origin-CrossSite-403@@Tests/CloudDeployment.wlt:569,1-577,2"
+    TestID   -> "CloudHandler-Origin-CrossSite-403"
 ]
 
 (* A look-alike host is not treated as a subdomain of the trusted suffix. *)
@@ -584,7 +616,7 @@ VerificationTest[
     |>,
     403,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Origin-LookAlike-403@@Tests/CloudDeployment.wlt:580,1-588,2"
+    TestID   -> "CloudHandler-Origin-LookAlike-403"
 ]
 
 (* A present Origin in an unrecognized representation (e.g. a duplicated header surfacing as a list)
@@ -596,7 +628,7 @@ VerificationTest[
     |>,
     403,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Origin-NonString-403@@Tests/CloudDeployment.wlt:592,1-600,2"
+    TestID   -> "CloudHandler-Origin-NonString-403"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -609,7 +641,7 @@ VerificationTest[
     ],
     { 200, "application/json" },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Accept-JSON@@Tests/CloudDeployment.wlt:606,1-613,2"
+    TestID   -> "CloudHandler-Accept-JSON"
 ]
 
 (* An absent Accept header defaults to application/json (client accepts anything). *)
@@ -619,7 +651,7 @@ VerificationTest[
     ],
     { 200, "application/json" },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Accept-Absent-DefaultsJSON@@Tests/CloudDeployment.wlt:616,1-623,2"
+    TestID   -> "CloudHandler-Accept-Absent-DefaultsJSON"
 ]
 
 (* text/event-stream yields a single SSE data frame; the content type is text/event-stream (with a
@@ -635,7 +667,7 @@ VerificationTest[
     ],
     { 200, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Accept-SSE@@Tests/CloudDeployment.wlt:627,1-639,2"
+    TestID   -> "CloudHandler-Accept-SSE"
 ]
 
 (* An Accept listing neither supported type -> 406. *)
@@ -643,7 +675,7 @@ VerificationTest[
     cloudStatus @ <| "Body" -> cloudBody[ "ping", 1 ], "Headers" -> <| "Accept" -> "text/plain" |> |>,
     406,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Accept-Unacceptable-406@@Tests/CloudDeployment.wlt:642,1-647,2"
+    TestID   -> "CloudHandler-Accept-Unacceptable-406"
 ]
 
 (* Serialized responses are sanitized before JSON encoding, so PUA characters never reach the wire
@@ -660,7 +692,7 @@ VerificationTest[
     ],
     { True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-MakeResponseString-PUASanitized@@Tests/CloudDeployment.wlt:651,1-664,2"
+    TestID   -> "CloudHandler-MakeResponseString-PUASanitized"
 ]
 
 VerificationTest[
@@ -676,7 +708,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-MakeResponseString-SSE-PUASanitized@@Tests/CloudDeployment.wlt:666,1-680,2"
+    TestID   -> "CloudHandler-MakeResponseString-SSE-PUASanitized"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -688,7 +720,7 @@ VerificationTest[
     cloudStatus @ <| "Body" -> cloudBody[ "ping", 1 ], "Headers" -> <| "Accept" -> "application/json" |> |>,
     200,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Protocol-Absent-Allowed@@Tests/CloudDeployment.wlt:687,1-692,2"
+    TestID   -> "CloudHandler-Protocol-Absent-Allowed"
 ]
 
 (* A supported version is accepted. *)
@@ -699,18 +731,30 @@ VerificationTest[
     |>,
     200,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Protocol-Supported-Allowed@@Tests/CloudDeployment.wlt:695,1-703,2"
+    TestID   -> "CloudHandler-Protocol-Supported-Allowed"
 ]
 
-(* An unsupported version on a non-initialize request -> 400. *)
+(* An unsupported version on a non-initialize request -> 400 with UnsupportedProtocolVersionError, which lists the
+   supported versions. *)
 VerificationTest[
-    cloudStatus @ <|
-        "Body"    -> cloudBody[ "ping", 1 ],
-        "Headers" -> <| "Accept" -> "application/json", "MCP-Protocol-Version" -> "1999-01-01" |>
-    |>,
-    400,
+    With[
+        {
+            resp = cloudRun @ <|
+                "Body"    -> cloudBody[ "ping", 1 ],
+                "Headers" -> <| "Accept" -> "application/json", "MCP-Protocol-Version" -> "1999-01-01" |>
+            |>
+        },
+        { resp[ "StatusCode" ], cloudBodyJSON[ resp ][ "error" ] }
+    ],
+    {
+        400,
+        KeyValuePattern @ {
+            "code" -> -32022,
+            "data" -> KeyValuePattern @ { "supported" -> { "2026-07-28", __String }, "requested" -> "1999-01-01" }
+        }
+    },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Protocol-Unsupported-400@@Tests/CloudDeployment.wlt:706,1-714,2"
+    TestID   -> "CloudHandler-Protocol-Unsupported-400"
 ]
 
 (* The initialize request itself is exempt from the header check (version is negotiated in the body). *)
@@ -721,7 +765,7 @@ VerificationTest[
     |>,
     200,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Protocol-InitializeExempt@@Tests/CloudDeployment.wlt:717,1-725,2"
+    TestID   -> "CloudHandler-Protocol-InitializeExempt"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -733,7 +777,7 @@ VerificationTest[
     cloudStatus @ <| "Body" -> "this is not json" |>,
     400,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Body-Malformed-400@@Tests/CloudDeployment.wlt:732,1-737,2"
+    TestID   -> "CloudHandler-Body-Malformed-400"
 ]
 
 (* A well-formed but non-object JSON body (an array) -> 400. *)
@@ -741,7 +785,7 @@ VerificationTest[
     cloudStatus @ <| "Body" -> "[1,2,3]" |>,
     400,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Body-NonObject-400@@Tests/CloudDeployment.wlt:740,1-745,2"
+    TestID   -> "CloudHandler-Body-NonObject-400"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -755,15 +799,15 @@ VerificationTest[
     ],
     { "2024-11-05", cloudTestServer[ "Name" ] },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Initialize-Negotiates@@Tests/CloudDeployment.wlt:752,1-759,2"
+    TestID   -> "CloudHandler-Initialize-Negotiates"
 ]
 
-(* An unknown requested version falls back to the preferred one. *)
+(* An unknown requested version falls back to the latest legacy version. *)
 VerificationTest[
     cloudBodyJSON[ cloudRun @ <| "Body" -> cloudBody[ "initialize", 0, <| "protocolVersion" -> "1999-01-01" |> ] |> ][ "result", "protocolVersion" ],
     "2025-11-25",
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Initialize-UnknownVersionFallsBack@@Tests/CloudDeployment.wlt:762,1-767,2"
+    TestID   -> "CloudHandler-Initialize-UnknownVersionFallsBack"
 ]
 
 (* initialize leaves the kernel's globals alone: it used to switch off all messages ($Messages = {}) for clients that
@@ -775,7 +819,7 @@ VerificationTest[
     ],
     { Streams[ "stdout" ], "before" },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Initialize-NoGlobalLeak@@Tests/CloudDeployment.wlt:771,1-779,2"
+    TestID   -> "CloudHandler-Initialize-NoGlobalLeak"
 ]
 
 (* tools/list returns the server object's tools. *)
@@ -783,7 +827,7 @@ VerificationTest[
     Lookup[ cloudBodyJSON[ cloudRun @ <| "Body" -> cloudBody[ "tools/list", 1 ] |> ][ "result", "tools" ], "name" ],
     { "PrimeFinder", "MCPAppsTest" },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-ToolsList-Tools@@Tests/CloudDeployment.wlt:782,1-787,2"
+    TestID   -> "CloudHandler-ToolsList-Tools"
 ]
 
 (* tools/call evaluates a tool and returns its content. *)
@@ -793,7 +837,7 @@ VerificationTest[
     ],
     { { KeyValuePattern[ { "type" -> "text", "text" -> "11" } ] }, False },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-ToolsCall-Result@@Tests/CloudDeployment.wlt:790,1-797,2"
+    TestID   -> "CloudHandler-ToolsCall-Result"
 ]
 
 (* ping returns an empty result. *)
@@ -801,7 +845,7 @@ VerificationTest[
     cloudBodyJSON[ cloudRun @ <| "Body" -> cloudBody[ "ping", 3 ] |> ][ "result" ],
     <| |>,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Ping-Result@@Tests/CloudDeployment.wlt:800,1-805,2"
+    TestID   -> "CloudHandler-Ping-Result"
 ]
 
 (* An unknown method is reported in-band as JSON-RPC -32601 within a 200. *)
@@ -811,7 +855,7 @@ VerificationTest[
     ],
     { 200, -32601 },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-UnknownMethod-32601@@Tests/CloudDeployment.wlt:808,1-815,2"
+    TestID   -> "CloudHandler-UnknownMethod-32601"
 ]
 
 (* A notification owes no reply: 202 with an empty body. *)
@@ -821,7 +865,7 @@ VerificationTest[
     ],
     { 202, "" },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-Notification-202@@Tests/CloudDeployment.wlt:818,1-825,2"
+    TestID   -> "CloudHandler-Notification-202"
 ]
 
 (* A message with an explicit null id owes no reply: 202 with an empty body. *)
@@ -831,7 +875,7 @@ VerificationTest[
     ],
     { 202, "" },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-NullId-202@@Tests/CloudDeployment.wlt:828,1-835,2"
+    TestID   -> "CloudHandler-NullId-202"
 ]
 
 (* A request without an id (or with a null id) owes no reply, and it is not evaluated either: only notifications are
@@ -852,7 +896,7 @@ VerificationTest[
     ],
     { 202, 202, 200, { "1" } },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-RequestWithoutId-NotEvaluated@@Tests/CloudDeployment.wlt:839,1-856,2"
+    TestID   -> "CloudHandler-RequestWithoutId-NotEvaluated"
 ]
 
 (* A message that is neither a request, a notification nor a response gets a 400. *)
@@ -865,7 +909,7 @@ VerificationTest[
     },
     { 400, 400, 400, 202 },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-InvalidMessage-400@@Tests/CloudDeployment.wlt:859,1-869,2"
+    TestID   -> "CloudHandler-InvalidMessage-400"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -877,7 +921,7 @@ VerificationTest[
     cloudBodyJSON[ cloudRun @ <| "Body" -> cloudInitBodyUI |> ][ "result", "capabilities", "extensions" ],
     KeyValuePattern[ "io.modelcontextprotocol/ui" -> _ ],
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-InitUI-AdvertisesExtension@@Tests/CloudDeployment.wlt:876,1-881,2"
+    TestID   -> "CloudHandler-InitUI-AdvertisesExtension"
 ]
 
 (* ...and returns an Mcp-Session-Id whose feature bitfield decodes to {"MCPApps"}. Captures the session
@@ -888,7 +932,7 @@ VerificationTest[
     cloudDecode @ uiSessionID,
     { "MCPApps" },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-InitUI-SessionIDDecodesMCPApps@@Tests/CloudDeployment.wlt:885,1-892,2"
+    TestID   -> "CloudHandler-InitUI-SessionIDDecodesMCPApps"
 ]
 
 (* initialize without the UI extension yields a session ID decoding to no features. *)
@@ -898,7 +942,7 @@ VerificationTest[
     cloudDecode @ noUiSessionID,
     { },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-InitNoUI-SessionIDDecodesEmpty@@Tests/CloudDeployment.wlt:895,1-902,2"
+    TestID   -> "CloudHandler-InitNoUI-SessionIDDecodesEmpty"
 ]
 
 (* With the UI session ID, tools/list attaches _meta.ui to the UI-associated tool. *)
@@ -914,7 +958,7 @@ VerificationTest[
     ],
     KeyValuePattern[ "_meta" -> KeyValuePattern[ "ui" -> KeyValuePattern[ "resourceUri" -> "ui://wolfram/mcp-apps-test" ] ] ],
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-ToolsList-UISessionHasMeta@@Tests/CloudDeployment.wlt:905,1-918,2"
+    TestID   -> "CloudHandler-ToolsList-UISessionHasMeta"
 ]
 
 (* With the no-feature session ID, tools/list carries no _meta. *)
@@ -933,7 +977,7 @@ VerificationTest[
     ],
     False,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-ToolsList-NoFeatureSessionNoMeta@@Tests/CloudDeployment.wlt:921,1-937,2"
+    TestID   -> "CloudHandler-ToolsList-NoFeatureSessionNoMeta"
 ]
 
 (* With no Mcp-Session-Id header at all, UI is off (no _meta). *)
@@ -947,7 +991,7 @@ VerificationTest[
     ],
     False,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-ToolsList-NoSessionNoMeta@@Tests/CloudDeployment.wlt:940,1-951,2"
+    TestID   -> "CloudHandler-ToolsList-NoSessionNoMeta"
 ]
 
 (* A malformed / wrong-version session ID fails closed: UI stays off. *)
@@ -966,7 +1010,7 @@ VerificationTest[
     ],
     False,
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-ToolsList-MalformedSessionUIOff@@Tests/CloudDeployment.wlt:954,1-970,2"
+    TestID   -> "CloudHandler-ToolsList-MalformedSessionUIOff"
 ]
 
 (* With the UI session ID, resources/list enumerates the UI registry. *)
@@ -979,7 +1023,7 @@ VerificationTest[
     ][ "result", "resources" ],
     { __Association },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-ResourcesList-UISessionEnumerates@@Tests/CloudDeployment.wlt:973,1-983,2"
+    TestID   -> "CloudHandler-ResourcesList-UISessionEnumerates"
 ]
 
 (* Without UI, resources/list is empty. *)
@@ -987,7 +1031,7 @@ VerificationTest[
     cloudBodyJSON[ cloudRun @ <| "Body" -> cloudBody[ "resources/list", 2 ] |> ][ "result", "resources" ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-ResourcesList-NoSessionEmpty@@Tests/CloudDeployment.wlt:986,1-991,2"
+    TestID   -> "CloudHandler-ResourcesList-NoSessionEmpty"
 ]
 
 (* With the UI session ID, resources/read returns the app HTML for a registered URI. *)
@@ -1000,7 +1044,226 @@ VerificationTest[
     ][ "result", "contents" ],
     { KeyValuePattern[ { "uri" -> "ui://wolfram/mcp-apps-test", "text" -> _String } ] },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-ResourcesRead-UISessionReturnsHTML@@Tests/CloudDeployment.wlt:994,1-1004,2"
+    TestID   -> "CloudHandler-ResourcesRead-UISessionReturnsHTML"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*Modern protocol (2026-07-28)*)
+
+$cloudUICapabilities = <| "extensions" -> <| "io.modelcontextprotocol/ui" -> <| "mimeTypes" -> { "text/html;profile=mcp-app" } |> |> |>;
+
+(* A modern request: the per-request _meta fields in the body, and the standard headers that mirror the body. The
+   header overrides replace headers, or remove them when Missing[ ]. *)
+cloudModernRequest[ method_, params_: <| |>, headerOverrides_: <| |>, caps_: <| |> ] := <|
+    "Body" -> cloudBody[
+        method,
+        1,
+        <|
+            params,
+            "_meta" -> <|
+                "io.modelcontextprotocol/protocolVersion"    -> "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities" -> caps,
+                "io.modelcontextprotocol/clientInfo"         -> <| "name" -> "test-client", "version" -> "1.0.0" |>
+            |>
+        |>
+    ],
+    "Headers" -> DeleteMissing @ <|
+        "Accept"               -> "application/json, text/event-stream",
+        "MCP-Protocol-Version" -> "2026-07-28",
+        "Mcp-Method"           -> method,
+        Replace[ params, { KeyValuePattern[ "name" -> n_ ] :> ("Mcp-Name" -> n), KeyValuePattern[ "uri" -> u_ ] :> ("Mcp-Name" -> u), _ :> Nothing } ],
+        headerOverrides
+    |>
+|>;
+
+cloudModernRun[ args___ ] := cloudRun @ cloudModernRequest @ args;
+
+cloudModernError[ args___ ] := With[ { resp = cloudModernRun @ args }, { resp[ "StatusCode" ], cloudBodyJSON[ resp ][ "error", "code" ] } ];
+
+(* server/discover needs no initialize: it reports the supported versions (modern first), the server's capabilities
+   (no listChanged, since no list-changed notifications are sent, and the MCP Apps extension, which is enabled by
+   default, even though this request doesn't declare it), and the server's identity in _meta, with caching hints. *)
+VerificationTest[
+    With[ { resp = cloudModernRun[ "server/discover" ] },
+        { resp[ "StatusCode" ], cloudBodyJSON[ resp ][ "result" ], cloudSessionID @ resp }
+    ],
+    {
+        200,
+        KeyValuePattern @ {
+            "resultType"        -> "complete",
+            "supportedVersions" -> { "2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" },
+            "capabilities"      -> <| "prompts" -> <| |>, "tools" -> <| |>, "extensions" -> <| "io.modelcontextprotocol/ui" -> _ |> |>,
+            "ttlMs"             -> _Integer? NonNegative,
+            "cacheScope"        -> "private",
+            "_meta"             -> <| "io.modelcontextprotocol/serverInfo" -> KeyValuePattern[ "name" -> cloudTestServer[ "Name" ] ] |>
+        },
+        _Missing
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Modern-Discover"
+]
+
+VerificationTest[
+    With[ { result = cloudBodyJSON[ cloudModernRun[ "tools/list" ] ][ "result" ] },
+        { Lookup[ result[ "tools" ], "name" ], KeyTake[ result, { "resultType", "ttlMs", "cacheScope" } ] }
+    ],
+    { { "PrimeFinder", "MCPAppsTest" }, <| "resultType" -> "complete", "ttlMs" -> _Integer, "cacheScope" -> "private" |> },
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Modern-ToolsList"
+]
+
+(* A tools/call result is complete but not cacheable. *)
+VerificationTest[
+    cloudBodyJSON[ cloudModernRun[ "tools/call", <| "name" -> "PrimeFinder", "arguments" -> <| "n" -> 5 |> |> ] ][ "result" ],
+    (KeyValuePattern @ {
+        "resultType" -> "complete",
+        "content"    -> { KeyValuePattern[ "text" -> "11" ] },
+        "isError"    -> False,
+        "_meta"      -> KeyValuePattern[ "io.modelcontextprotocol/serverInfo" -> _Association ]
+    })? (FreeQ[ #, "ttlMs" ] &),
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Modern-ToolsCall"
+]
+
+(* An Mcp-Name value can be Base64-encoded. *)
+VerificationTest[
+    cloudModernRun[
+        "tools/call",
+        <| "name" -> "PrimeFinder", "arguments" -> <| "n" -> 5 |> |>,
+        <| "Mcp-Name" -> "=?base64?" <> BaseEncode @ StringToByteArray[ "PrimeFinder" ] <> "?=" |>
+    ][ "StatusCode" ],
+    200,
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Modern-MCPNameBase64"
+]
+
+(* With the UI extension in the request's client capabilities, UI support is on for that request only, without a
+   session ID. *)
+VerificationTest[
+    {
+        SelectFirst[ cloudBodyJSON[ cloudModernRun[ "tools/list", <| |>, <| |>, $cloudUICapabilities ] ][ "result", "tools" ], #[ "name" ] === "MCPAppsTest" & ],
+        KeyExistsQ[ SelectFirst[ cloudBodyJSON[ cloudModernRun[ "tools/list" ] ][ "result", "tools" ], #[ "name" ] === "MCPAppsTest" & ], "_meta" ]
+    },
+    {
+        KeyValuePattern[ "_meta" -> KeyValuePattern[ "ui" -> KeyValuePattern[ "resourceUri" -> "ui://wolfram/mcp-apps-test" ] ] ],
+        False
+    },
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Modern-UIFromCapabilities"
+]
+
+(* A session ID sent with a modern request is ignored. *)
+VerificationTest[
+    KeyExistsQ[
+        SelectFirst[
+            cloudBodyJSON[ cloudModernRun[ "tools/list", <| |>, <| "Mcp-Session-Id" -> uiSessionID |> ] ][ "result", "tools" ],
+            #[ "name" ] === "MCPAppsTest" &
+        ],
+        "_meta"
+    ],
+    False,
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Modern-SessionIDIgnored"
+]
+
+VerificationTest[
+    cloudBodyJSON[
+        cloudModernRun[ "resources/read", <| "uri" -> "ui://wolfram/mcp-apps-test" |>, <| |>, $cloudUICapabilities ]
+    ][ "result" ],
+    KeyValuePattern @ { "resultType" -> "complete", "contents" -> { KeyValuePattern[ "text" -> _String ] }, "cacheScope" -> "private" },
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Modern-ResourcesRead"
+]
+
+(* The standard headers must be present and match the body -> otherwise 400 with HeaderMismatch. *)
+VerificationTest[
+    {
+        cloudModernError[ "tools/list", <| |>, <| "Mcp-Method" -> Missing[ ] |> ],
+        cloudModernError[ "tools/list", <| |>, <| "Mcp-Method" -> "prompts/list" |> ],
+        cloudModernError[ "tools/list", <| |>, <| "MCP-Protocol-Version" -> Missing[ ] |> ],
+        cloudModernError[ "tools/list", <| |>, <| "MCP-Protocol-Version" -> "2025-11-25" |> ],
+        cloudModernError[ "tools/call", <| "name" -> "PrimeFinder" |>, <| "Mcp-Name" -> Missing[ ] |> ],
+        cloudModernError[ "tools/call", <| "name" -> "PrimeFinder" |>, <| "Mcp-Name" -> "MCPAppsTest" |> ],
+        cloudModernError[ "tools/call", <| "name" -> "PrimeFinder" |>, <| "Mcp-Name" -> "=?base64?not base64?=" |> ],
+        (* Only Mcp-Name may be Base64-encoded: *)
+        cloudModernError[ "tools/list", <| |>, <| "Mcp-Method" -> "=?base64?" <> BaseEncode @ StringToByteArray[ "tools/list" ] <> "?=" |> ]
+    },
+    ConstantArray[ { 400, -32020 }, 8 ],
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Modern-HeaderMismatch"
+]
+
+(* A modern header with a legacy version in the body's _meta is a header mismatch (not an unsupported version). *)
+VerificationTest[
+    With[ { resp = cloudRun @ <|
+            "Body"    -> cloudBody[ "tools/list", 1, <| "_meta" -> <|
+                "io.modelcontextprotocol/protocolVersion"    -> "2025-11-25",
+                "io.modelcontextprotocol/clientCapabilities" -> <| |>
+            |> |> ],
+            "Headers" -> <| "Accept" -> "application/json", "MCP-Protocol-Version" -> "2026-07-28", "Mcp-Method" -> "tools/list" |>
+        |> },
+        { resp[ "StatusCode" ], cloudBodyJSON[ resp ][ "error", "code" ] }
+    ],
+    { 400, -32020 },
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Modern-LegacyBodyVersionMismatch"
+]
+
+(* Missing required _meta fields -> 400 with Invalid params, including a modern header with no _meta in the body. *)
+VerificationTest[
+    {
+        With[ { resp = cloudRun @ <|
+                "Body"    -> cloudBody[ "tools/list", 1 ],
+                "Headers" -> <| "Accept" -> "application/json", "MCP-Protocol-Version" -> "2026-07-28", "Mcp-Method" -> "tools/list" |>
+            |> },
+            { resp[ "StatusCode" ], cloudBodyJSON[ resp ][ "error", "code" ] }
+        ],
+        With[ { resp = cloudRun @ <|
+                "Body"    -> cloudBody[ "tools/list", 1, <| "_meta" -> <| "io.modelcontextprotocol/protocolVersion" -> "2026-07-28" |> |> ],
+                "Headers" -> <| "Accept" -> "application/json", "MCP-Protocol-Version" -> "2026-07-28", "Mcp-Method" -> "tools/list" |>
+            |> },
+            { resp[ "StatusCode" ], cloudBodyJSON[ resp ][ "error", "code" ] }
+        ]
+    },
+    { { 400, -32602 }, { 400, -32602 } },
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Modern-MissingMeta"
+]
+
+(* A version the server does not support -> 400 with UnsupportedProtocolVersionError. *)
+VerificationTest[
+    With[ { resp = cloudRun @ <|
+            "Body"    -> cloudBody[ "tools/list", 1, <| "_meta" -> <|
+                "io.modelcontextprotocol/protocolVersion"    -> "2099-01-01",
+                "io.modelcontextprotocol/clientCapabilities" -> <| |>
+            |> |> ],
+            "Headers" -> <| "Accept" -> "application/json", "MCP-Protocol-Version" -> "2099-01-01", "Mcp-Method" -> "tools/list" |>
+        |> },
+        { resp[ "StatusCode" ], cloudBodyJSON[ resp ][ "error" ] }
+    ],
+    { 400, KeyValuePattern @ { "code" -> -32022, "data" -> KeyValuePattern[ "requested" -> "2099-01-01" ] } },
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Modern-UnsupportedVersion"
+]
+
+(* A method the server does not implement -> 404 with Method not found (legacy requests keep getting a 200). *)
+VerificationTest[
+    Quiet @ cloudModernError[ "no/suchMethod" ],
+    { 404, -32601 },
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Modern-UnknownMethod-404"
+]
+
+(* Notifications carry no per-request _meta fields and are accepted with a modern header. *)
+VerificationTest[
+    cloudStatus @ <|
+        "Body"    -> cloudBody[ "notifications/cancelled", None, <| "requestId" -> 1 |> ],
+        "Headers" -> <| "Accept" -> "application/json", "MCP-Protocol-Version" -> "2026-07-28", "Mcp-Method" -> "notifications/cancelled" |>
+    |>,
+    202,
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Modern-Notification-202"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1016,7 +1279,7 @@ VerificationTest[
     ],
     { 200, -32603 },
     SameTest -> MatchQ,
-    TestID   -> "CloudHandler-ToolFailure-32603In200@@Tests/CloudDeployment.wlt:1013,1-1020,2"
+    TestID   -> "CloudHandler-ToolFailure-32603In200"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1031,14 +1294,14 @@ VerificationTest[
     MemberQ[ Wolfram`AgentTools`$AgentToolsProtectedNames, "Wolfram`AgentTools`CloudDeployMCPServer" ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Export-Protected@@Tests/CloudDeployment.wlt:1030,1-1035,2"
+    TestID   -> "CloudDeploy-Export-Protected"
 ]
 
 VerificationTest[
     MatchQ[ DownValues @ Wolfram`AgentTools`CloudDeployMCPServer, { __ } ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Export-HasDefinition@@Tests/CloudDeployment.wlt:1037,1-1042,2"
+    TestID   -> "CloudDeploy-Export-HasDefinition"
 ]
 
 (* The CloudDeployFailed message tag is registered (throwFailure requires it to exist). *)
@@ -1046,7 +1309,7 @@ VerificationTest[
     StringQ @ MessageName[ Wolfram`AgentTools`AgentTools, "CloudDeployFailed" ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Message-CloudDeployFailedExists@@Tests/CloudDeployment.wlt:1045,1-1050,2"
+    TestID   -> "CloudDeploy-Message-CloudDeployFailedExists"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1090,7 +1353,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudSupportPacletVersion-IsVersionString@@Tests/CloudDeployment.wlt:1086,1-1094,2"
+    TestID   -> "CloudSupportPacletVersion-IsVersionString"
 ]
 
 (* Invariant: the floor must not exceed the local paclet version -- otherwise no released paclet could
@@ -1102,7 +1365,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudSupportPacletVersion-NotAheadOfLocal@@Tests/CloudDeployment.wlt:1098,1-1106,2"
+    TestID   -> "CloudSupportPacletVersion-NotAheadOfLocal"
 ]
 
 (* Not connected: no cloud lookup is attempted (fetch is Blocked to a counter that must stay 0). *)
@@ -1118,7 +1381,7 @@ VerificationTest[
     ],
     { Missing[ "NotConnected" ], 0 },
     SameTest -> MatchQ,
-    TestID   -> "AgentToolsCloudVersion-NotConnected@@Tests/CloudDeployment.wlt:1109,1-1122,2"
+    TestID   -> "AgentToolsCloudVersion-NotConnected"
 ]
 
 (* A successful lookup is memoized on the (connected, user, cloud base) identity: the second call returns
@@ -1136,7 +1399,7 @@ VerificationTest[
     ],
     { "9.9.9", "9.9.9" },
     SameTest -> MatchQ,
-    TestID   -> "AgentToolsCloudVersion-MemoizesSuccess@@Tests/CloudDeployment.wlt:1127,1-1140,2"
+    TestID   -> "AgentToolsCloudVersion-MemoizesSuccess"
 ]
 
 (* An unsuccessful lookup is NOT cached: both calls hit the (failing) fetch, so a paclet installed
@@ -1154,7 +1417,25 @@ VerificationTest[
     ],
     { Missing[ "NotFound" ], Missing[ "NotFound" ], 2 },
     SameTest -> MatchQ,
-    TestID   -> "AgentToolsCloudVersion-NoCacheOnFailure@@Tests/CloudDeployment.wlt:1144,1-1158,2"
+    TestID   -> "AgentToolsCloudVersion-NoCacheOnFailure"
+]
+
+(* A version that is too old for the light payloads is returned but NOT cached, so updating the paclet in the
+   cloud account mid-session is picked up by the next deploy. *)
+VerificationTest[
+    Module[ { count = 0 },
+        Block[ { Wolfram`AgentTools`Server`Cloud`Private`fetchAgentToolsCloudVersion },
+            Wolfram`AgentTools`Server`Cloud`Private`fetchAgentToolsCloudVersion[ ] := ( count++; "0.0.1" );
+            {
+                Wolfram`AgentTools`Server`Cloud`Private`agentToolsCloudVersion[ True, "test-user-3", "test-base-3" ],
+                Wolfram`AgentTools`Server`Cloud`Private`agentToolsCloudVersion[ True, "test-user-3", "test-base-3" ],
+                count
+            }
+        ]
+    ],
+    { "0.0.1", "0.0.1", 2 },
+    SameTest -> MatchQ,
+    TestID   -> "AgentToolsCloudVersion-NoCacheWhenTooOld"
 ]
 
 (* Version gate: the floor itself and anything newer pass; anything older or Missing fails closed. The
@@ -1170,7 +1451,7 @@ VerificationTest[
     },
     { True, True, False, False, False, False },
     SameTest -> MatchQ,
-    TestID   -> "CloudAgentToolsAvailableQ-VersionGate@@Tests/CloudDeployment.wlt:1162,1-1174,2"
+    TestID   -> "CloudAgentToolsAvailableQ-VersionGate"
 ]
 
 (* The no-argument form feeds the detected version through the gate. *)
@@ -1181,7 +1462,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudAgentToolsAvailableQ-UsesDetectedVersion@@Tests/CloudDeployment.wlt:1177,1-1185,2"
+    TestID   -> "CloudAgentToolsAvailableQ-UsesDetectedVersion"
 ]
 
 VerificationTest[
@@ -1191,7 +1472,7 @@ VerificationTest[
     ],
     False,
     SameTest -> MatchQ,
-    TestID   -> "CloudAgentToolsAvailableQ-FailsClosedOnMissing@@Tests/CloudDeployment.wlt:1187,1-1195,2"
+    TestID   -> "CloudAgentToolsAvailableQ-FailsClosedOnMissing"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1206,7 +1487,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "DeAgentToolsInternalContexts-RemovesAgentTools@@Tests/CloudDeployment.wlt:1202,1-1210,2"
+    TestID   -> "DeAgentToolsInternalContexts-RemovesAgentTools"
 ]
 
 (* Leaves the other internal contexts (e.g. Wolfram`Chatbook`*, which stays internal and is installed at
@@ -1224,7 +1505,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "DeAgentToolsInternalContexts-KeepsOthers@@Tests/CloudDeployment.wlt:1214,1-1228,2"
+    TestID   -> "DeAgentToolsInternalContexts-KeepsOthers"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1236,7 +1517,7 @@ VerificationTest[
     Head @ cloudEmbedPayload,
     Delayed,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayload-IsDelayed@@Tests/CloudDeployment.wlt:1235,1-1240,2"
+    TestID   -> "CloudMCPServerPayload-IsDelayed"
 ]
 
 (* The NOENTRY-hidden helper's definition is captured (flag-based blocking overcome). *)
@@ -1244,7 +1525,7 @@ VerificationTest[
     ! FreeQ[ cloudEmbedPayload, cloudEmbedHelper ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayload-CapturesNoEntryHelper@@Tests/CloudDeployment.wlt:1243,1-1248,2"
+    TestID   -> "CloudMCPServerPayload-CapturesNoEntryHelper"
 ]
 
 (* The AgentTools handler tree is captured (context-based stripping overcome by the dev bridge). *)
@@ -1252,7 +1533,7 @@ VerificationTest[
     ! FreeQ[ cloudEmbedPayload, Wolfram`AgentTools`Server`Cloud`Private`runCloudMCPServer ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayload-CapturesHandler@@Tests/CloudDeployment.wlt:1251,1-1256,2"
+    TestID   -> "CloudMCPServerPayload-CapturesHandler"
 ]
 
 (* The gathered definitions are injected via Language`ExtendedFullDefinition[ ] = defs, so the cloud
@@ -1261,7 +1542,7 @@ VerificationTest[
     ! FreeQ[ cloudEmbedPayload, HoldPattern[ Language`ExtendedFullDefinition[ ] = _ ] ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayload-HasEFDInjection@@Tests/CloudDeployment.wlt:1260,1-1265,2"
+    TestID   -> "CloudMCPServerPayload-HasEFDInjection"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1275,7 +1556,7 @@ VerificationTest[
     Head @ cloudEmbedPayloadLight,
     Delayed,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayloadLight-IsDelayed@@Tests/CloudDeployment.wlt:1274,1-1279,2"
+    TestID   -> "CloudMCPServerPayloadLight-IsDelayed"
 ]
 
 (* The NOENTRY-hidden helper is still captured -- mechanism 2 applies to user functions regardless of
@@ -1284,7 +1565,7 @@ VerificationTest[
     ! FreeQ[ cloudEmbedPayloadLight, cloudEmbedHelper ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayloadLight-CapturesNoEntryHelper@@Tests/CloudDeployment.wlt:1283,1-1288,2"
+    TestID   -> "CloudMCPServerPayloadLight-CapturesNoEntryHelper"
 ]
 
 (* AgentTools's own definition tree is NOT bundled (the private handler symbol only occurs in the payload
@@ -1293,7 +1574,7 @@ VerificationTest[
     FreeQ[ cloudEmbedPayloadLight, Wolfram`AgentTools`Server`Cloud`Private`runCloudMCPServer ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayloadLight-DoesNotBundleAgentTools@@Tests/CloudDeployment.wlt:1292,1-1297,2"
+    TestID   -> "CloudMCPServerPayloadLight-DoesNotBundleAgentTools"
 ]
 
 (* The deployed expression loads the installed paclet before running the handler. *)
@@ -1301,7 +1582,7 @@ VerificationTest[
     ! FreeQ[ cloudEmbedPayloadLight, HoldPattern @ Needs[ "Wolfram`AgentTools`" -> None ] ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayloadLight-LoadsPaclet@@Tests/CloudDeployment.wlt:1300,1-1305,2"
+    TestID   -> "CloudMCPServerPayloadLight-LoadsPaclet"
 ]
 
 (* The user definitions still ride along via the ExtendedFullDefinition injection. *)
@@ -1309,7 +1590,7 @@ VerificationTest[
     ! FreeQ[ cloudEmbedPayloadLight, HoldPattern[ Language`ExtendedFullDefinition[ ] = _ ] ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayloadLight-HasEFDInjection@@Tests/CloudDeployment.wlt:1308,1-1313,2"
+    TestID   -> "CloudMCPServerPayloadLight-HasEFDInjection"
 ]
 
 (* The point of the light path: the payload is orders of magnitude smaller than the bundled one. *)
@@ -1317,7 +1598,7 @@ VerificationTest[
     ByteCount @ cloudEmbedPayloadLight < ByteCount @ cloudEmbedPayload / 100,
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayloadLight-IsSmall@@Tests/CloudDeployment.wlt:1316,1-1321,2"
+    TestID   -> "CloudMCPServerPayloadLight-IsSmall"
 ]
 
 (* The single-argument form dispatches on the detected availability. *)
@@ -1331,7 +1612,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayload-DispatchesLightWhenAvailable@@Tests/CloudDeployment.wlt:1324,1-1335,2"
+    TestID   -> "CloudMCPServerPayload-DispatchesLightWhenAvailable"
 ]
 
 VerificationTest[
@@ -1344,7 +1625,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayload-DispatchesHeavyWhenUnavailable@@Tests/CloudDeployment.wlt:1337,1-1348,2"
+    TestID   -> "CloudMCPServerPayload-DispatchesHeavyWhenUnavailable"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1373,7 +1654,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayload-CapturesHandlerWhenReadProtected@@Tests/CloudDeployment.wlt:1360,1-1377,2"
+    TestID   -> "CloudMCPServerPayload-CapturesHandlerWhenReadProtected"
 ]
 
 (* The temporary attribute changes are restored after the payload is built. *)
@@ -1386,7 +1667,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayload-RestoresAttributes@@Tests/CloudDeployment.wlt:1380,1-1390,2"
+    TestID   -> "CloudMCPServerPayload-RestoresAttributes"
 ]
 
 (* Unit-level check on a subcontext symbol: ReadProtected blocks the gather outside the wrapper, the
@@ -1405,7 +1686,7 @@ VerificationTest[
     },
     { 0, _Integer? Positive, { ReadProtected } },
     SameTest -> MatchQ,
-    TestID   -> "WithCapturableAgentToolsDefinitions-SubcontextProbe@@Tests/CloudDeployment.wlt:1398,1-1409,2"
+    TestID   -> "WithCapturableAgentToolsDefinitions-SubcontextProbe"
 ]
 
 (* Cleanup: remove the probe so it does not leak into other tests. *)
@@ -1417,7 +1698,7 @@ VerificationTest[
     ),
     { },
     SameTest -> MatchQ,
-    TestID   -> "WithCapturableAgentToolsDefinitions-ProbeCleanup@@Tests/CloudDeployment.wlt:1412,1-1421,2"
+    TestID   -> "WithCapturableAgentToolsDefinitions-ProbeCleanup"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1439,7 +1720,7 @@ VerificationTest[
     MatchQ[ cloudFileServer[ "Location" ], _File ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudFileServer-IsFileBacked@@Tests/CloudDeployment.wlt:1438,1-1443,2"
+    TestID   -> "CloudFileServer-IsFileBacked"
 ]
 
 (* removeLocalServerLocation rebuilds it as a purely in-memory server: Location -> None, with the name and
@@ -1450,7 +1731,7 @@ VerificationTest[
     ],
     { None, cloudFileServerName, True },
     SameTest -> MatchQ,
-    TestID   -> "RemoveLocalServerLocation-StripsToNone@@Tests/CloudDeployment.wlt:1447,1-1454,2"
+    TestID   -> "RemoveLocalServerLocation-StripsToNone"
 ]
 
 (* The strip lives in cloudMCPServerPayload's guard clause, so BOTH deploy paths (CloudDeployMCPServer and
@@ -1470,7 +1751,7 @@ VerificationTest[
     ],
     { None },
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerPayload-StripsFileLocation@@Tests/CloudDeployment.wlt:1461,1-1474,2"
+    TestID   -> "CloudMCPServerPayload-StripsFileLocation"
 ]
 
 (* Clean up the on-disk server. *)
@@ -1478,7 +1759,7 @@ VerificationTest[
     DeleteObject @ cloudFileServer,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "CloudFileServer-Cleanup@@Tests/CloudDeployment.wlt:1477,1-1482,2"
+    TestID   -> "CloudFileServer-Cleanup"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1494,7 +1775,7 @@ VerificationTest[
     ],
     { Delayed, True },
     SameTest -> MatchQ,
-    TestID   -> "InjectServerDefinitions-EmptyNoInjection@@Tests/CloudDeployment.wlt:1489,1-1498,2"
+    TestID   -> "InjectServerDefinitions-EmptyNoInjection"
 ]
 
 (* A non-empty DefinitionList is injected ahead of the held handler call. *)
@@ -1506,7 +1787,7 @@ VerificationTest[
     ],
     { Delayed, True },
     SameTest -> MatchQ,
-    TestID   -> "InjectServerDefinitions-NonEmptyInjects@@Tests/CloudDeployment.wlt:1501,1-1510,2"
+    TestID   -> "InjectServerDefinitions-NonEmptyInjects"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1526,7 +1807,7 @@ VerificationTest[
     ],
     { Delayed, True, True },
     SameTest -> MatchQ,
-    TestID   -> "InjectLightServerDefinitions-EmptyNoInjection@@Tests/CloudDeployment.wlt:1517,1-1530,2"
+    TestID   -> "InjectLightServerDefinitions-EmptyNoInjection"
 ]
 
 (* A non-empty DefinitionList is injected after the paclet load and ahead of the held handler call. *)
@@ -1542,7 +1823,7 @@ VerificationTest[
     ],
     { Delayed, True, True },
     SameTest -> MatchQ,
-    TestID   -> "InjectLightServerDefinitions-NonEmptyInjects@@Tests/CloudDeployment.wlt:1533,1-1546,2"
+    TestID   -> "InjectLightServerDefinitions-NonEmptyInjects"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1591,7 +1872,7 @@ VerificationTest[
     cloudDeployEndToEndProbe[ ],
     "no-cloud" | { KeyValuePattern[ { "type" -> "text", "text" -> "1011" } ] },
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Endpoint-EndToEnd@@Tests/CloudDeployment.wlt:1590,1-1595,2"
+    TestID   -> "CloudDeploy-Endpoint-EndToEnd"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1631,7 +1912,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`serverToolListData[ { } ],
     { },
     SameTest -> MatchQ,
-    TestID   -> "ServerToolListData-Empty@@Tests/CloudDeployment.wlt:1630,1-1635,2"
+    TestID   -> "ServerToolListData-Empty"
 ]
 
 (* Builds the same disambiguated name set tools/list produces, from the server object directly. *)
@@ -1639,7 +1920,7 @@ VerificationTest[
     #[ "name" ] & /@ Wolfram`AgentTools`Server`serverToolListData[ cloudInfoServer ],
     { "Gamma", "Plain" },
     SameTest -> MatchQ,
-    TestID   -> "ServerToolListData-Names@@Tests/CloudDeployment.wlt:1638,1-1643,2"
+    TestID   -> "ServerToolListData-Names"
 ]
 
 (* Each entry is the full $toolList-shape association (carries inputSchema), i.e. the same construction
@@ -1650,7 +1931,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ServerToolListData-HasInputSchema@@Tests/CloudDeployment.wlt:1647,1-1654,2"
+    TestID   -> "ServerToolListData-HasInputSchema"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1664,7 +1945,7 @@ VerificationTest[
     ],
     <| "name" -> "X", "title" -> "T", "description" -> "D" |>,
     SameTest -> MatchQ,
-    TestID   -> "CloudInfoTool-Projects@@Tests/CloudDeployment.wlt:1661,1-1668,2"
+    TestID   -> "CloudInfoTool-Projects"
 ]
 
 (* A tool with no title (DisplayName) omits the title field entirely. *)
@@ -1677,7 +1958,7 @@ VerificationTest[
     ],
     False,
     SameTest -> MatchQ,
-    TestID   -> "CloudInfoTool-NoTitle@@Tests/CloudDeployment.wlt:1671,1-1681,2"
+    TestID   -> "CloudInfoTool-NoTitle"
 ]
 
 (* A missing description defaults to the empty string (never Missing in the JSON). *)
@@ -1685,7 +1966,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`cloudInfoTool[ <| "name" -> "X" |> ],
     <| "name" -> "X", "description" -> "" |>,
     SameTest -> MatchQ,
-    TestID   -> "CloudInfoTool-DescriptionDefault@@Tests/CloudDeployment.wlt:1684,1-1689,2"
+    TestID   -> "CloudInfoTool-DescriptionDefault"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1697,7 +1978,7 @@ VerificationTest[
     Sort @ Keys @ cloudInfoResult,
     { "name", "tools", "url", "version" },
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerInfo-Keys@@Tests/CloudDeployment.wlt:1696,1-1701,2"
+    TestID   -> "CloudMCPServerInfo-Keys"
 ]
 
 (* Name, version, and the deployer-supplied endpoint URL are carried through. *)
@@ -1705,7 +1986,7 @@ VerificationTest[
     { cloudInfoResult[ "name" ], cloudInfoResult[ "version" ], cloudInfoResult[ "url" ] },
     { "InfoRich", "1.0.0", cloudInfoURL },
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerInfo-NameVersionURL@@Tests/CloudDeployment.wlt:1704,1-1709,2"
+    TestID   -> "CloudMCPServerInfo-NameVersionURL"
 ]
 
 (* The tools list is the projected shape: the rich tool carries title + description, the plain tool
@@ -1720,7 +2001,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerInfo-Tools@@Tests/CloudDeployment.wlt:1713,1-1724,2"
+    TestID   -> "CloudMCPServerInfo-Tools"
 ]
 
 (* The plain tool has no title field. *)
@@ -1728,7 +2009,7 @@ VerificationTest[
     KeyExistsQ[ cloudInfoResult[ "tools" ][[ 2 ]], "title" ],
     False,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerInfo-PlainToolNoTitle@@Tests/CloudDeployment.wlt:1727,1-1732,2"
+    TestID   -> "CloudMCPServerInfo-PlainToolNoTitle"
 ]
 
 (* The public tool projection drops inputSchema -- /api/info advertises what tools are, not their schema. *)
@@ -1736,7 +2017,7 @@ VerificationTest[
     AnyTrue[ cloudInfoResult[ "tools" ], KeyExistsQ[ #, "inputSchema" ] & ],
     False,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerInfo-NoInputSchema@@Tests/CloudDeployment.wlt:1735,1-1740,2"
+    TestID   -> "CloudMCPServerInfo-NoInputSchema"
 ]
 
 (* The whole payload is JSON-serializable (it is plain-data: strings, associations, and lists). *)
@@ -1744,7 +2025,7 @@ VerificationTest[
     StringQ @ Developer`WriteRawJSONString @ cloudInfoResult,
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudMCPServerInfo-JSONSerializable@@Tests/CloudDeployment.wlt:1743,1-1748,2"
+    TestID   -> "CloudMCPServerInfo-JSONSerializable"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1756,7 +2037,7 @@ VerificationTest[
     DirectoryQ @ PacletObject[ "Wolfram/AgentTools" ][ "AssetLocation", "Cloud" ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudAssets-AssetLocationResolves@@Tests/CloudDeployment.wlt:1755,1-1760,2"
+    TestID   -> "CloudAssets-AssetLocationResolves"
 ]
 
 (* The landing-page shell and its CSS/JS are all present under the asset directory. *)
@@ -1769,7 +2050,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudAssets-FilesExist@@Tests/CloudDeployment.wlt:1763,1-1773,2"
+    TestID   -> "CloudAssets-FilesExist"
 ]
 
 (* index.html links its stylesheet/script and carries the containers the JS fills. *)
@@ -1782,7 +2063,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudAssets-IndexHTML-Content@@Tests/CloudDeployment.wlt:1776,1-1786,2"
+    TestID   -> "CloudAssets-IndexHTML-Content"
 ]
 
 (* landing.js fetches /api/info, uses the <YOUR_KEY> placeholder, and builds the generic/OpenAI/Anthropic
@@ -1796,7 +2077,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudAssets-LandingJS-Content@@Tests/CloudDeployment.wlt:1790,1-1800,2"
+    TestID   -> "CloudAssets-LandingJS-Content"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1839,14 +2120,14 @@ VerificationTest[
     First @ Wolfram`AgentTools`Server`Cloud`Private`adminMCPObject @ adminFakeBase,
     "https://www.wolframcloud.com/obj/user/dir/mcp",
     SameTest -> MatchQ,
-    TestID   -> "Admin-MCPObject-Sibling@@Tests/CloudDeployment.wlt:1838,1-1843,2"
+    TestID   -> "Admin-MCPObject-Sibling"
 ]
 
 VerificationTest[
     First @ Wolfram`AgentTools`Server`Cloud`Private`adminKeyLabelStore @ adminFakeBase,
     "https://www.wolframcloud.com/obj/user/dir/admin/keys.wxf",
     SameTest -> MatchQ,
-    TestID   -> "Admin-KeyLabelStore-Sibling@@Tests/CloudDeployment.wlt:1845,1-1850,2"
+    TestID   -> "Admin-KeyLabelStore-Sibling"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1858,7 +2139,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`validKeyStringQ @ CreateUUID[ ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Admin-ValidKey-UUID@@Tests/CloudDeployment.wlt:1857,1-1862,2"
+    TestID   -> "Admin-ValidKey-UUID"
 ]
 
 (* A non-UUID string, a non-string, and a missing value are all rejected (guarding DeleteObject). *)
@@ -1866,7 +2147,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`validKeyStringQ /@ { "not-a-uuid", "", 12345, Null },
     { False, False, False, False },
     SameTest -> MatchQ,
-    TestID   -> "Admin-ValidKey-Rejects@@Tests/CloudDeployment.wlt:1865,1-1870,2"
+    TestID   -> "Admin-ValidKey-Rejects"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1878,7 +2159,7 @@ VerificationTest[
     adminAction[ "bogus", <| |> ],
     <| "ok" -> False, "error" -> "Unknown action: bogus" |>,
     SameTest -> MatchQ,
-    TestID   -> "Admin-Action-Unknown@@Tests/CloudDeployment.wlt:1877,1-1882,2"
+    TestID   -> "Admin-Action-Unknown"
 ]
 
 (* A missing action (no "action" key) also fails closed. *)
@@ -1886,7 +2167,7 @@ VerificationTest[
     adminAction[ None, <| |> ],
     <| "ok" -> False, "error" -> "Unknown action: (none)" |>,
     SameTest -> MatchQ,
-    TestID   -> "Admin-Action-NoAction@@Tests/CloudDeployment.wlt:1885,1-1890,2"
+    TestID   -> "Admin-Action-NoAction"
 ]
 
 (* revokeKey validates its key before any cloud call: a missing or malformed key is rejected in-process. *)
@@ -1894,7 +2175,7 @@ VerificationTest[
     { adminAction[ "revokeKey", <| |> ], adminAction[ "revokeKey", <| "key" -> "not-a-uuid" |> ] },
     { <| "ok" -> False, "error" -> "Missing or invalid key." |>, <| "ok" -> False, "error" -> "Missing or invalid key." |> },
     SameTest -> MatchQ,
-    TestID   -> "Admin-Action-RevokeInvalidKey@@Tests/CloudDeployment.wlt:1893,1-1898,2"
+    TestID   -> "Admin-Action-RevokeInvalidKey"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1909,7 +2190,7 @@ VerificationTest[
     },
     { 200, 400 },
     SameTest -> MatchQ,
-    TestID   -> "Admin-ActionResponse-StatusCodes@@Tests/CloudDeployment.wlt:1905,1-1913,2"
+    TestID   -> "Admin-ActionResponse-StatusCodes"
 ]
 
 (* The response is application/json and its body round-trips the data. *)
@@ -1919,7 +2200,7 @@ VerificationTest[
     ],
     { 200, "application/json", <| "ok" -> True, "keys" -> { } |> },
     SameTest -> MatchQ,
-    TestID   -> "Admin-JSONResponse-Shape@@Tests/CloudDeployment.wlt:1916,1-1923,2"
+    TestID   -> "Admin-JSONResponse-Shape"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1931,7 +2212,7 @@ VerificationTest[
     { adminStatus @ <| "Method" -> "GET" |>, adminStatus @ <| "Method" -> "DELETE" |> },
     { 405, 405 },
     SameTest -> MatchQ,
-    TestID   -> "Admin-Transport-MethodNotAllowed@@Tests/CloudDeployment.wlt:1930,1-1935,2"
+    TestID   -> "Admin-Transport-MethodNotAllowed"
 ]
 
 (* A non-JSON body is a 400. *)
@@ -1939,7 +2220,7 @@ VerificationTest[
     adminStatus @ <| "Body" -> "not json" |>,
     400,
     SameTest -> MatchQ,
-    TestID   -> "Admin-Transport-MalformedBody@@Tests/CloudDeployment.wlt:1938,1-1943,2"
+    TestID   -> "Admin-Transport-MalformedBody"
 ]
 
 (* A well-formed POST with an unrecognized action dispatches to a 400 JSON error (no cloud call). *)
@@ -1949,7 +2230,7 @@ VerificationTest[
     ],
     { 400, False },
     SameTest -> MatchQ,
-    TestID   -> "Admin-Transport-UnknownActionDispatch@@Tests/CloudDeployment.wlt:1946,1-1953,2"
+    TestID   -> "Admin-Transport-UnknownActionDispatch"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1964,7 +2245,7 @@ VerificationTest[
     },
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "Admin-CloudWXFHelpers-Defined@@Tests/CloudDeployment.wlt:1960,1-1968,2"
+    TestID   -> "Admin-CloudWXFHelpers-Defined"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1979,7 +2260,7 @@ VerificationTest[
     Head @ adminPayload,
     Delayed,
     SameTest -> MatchQ,
-    TestID   -> "Admin-Payload-IsDelayed@@Tests/CloudDeployment.wlt:1978,1-1983,2"
+    TestID   -> "Admin-Payload-IsDelayed"
 ]
 
 (* The AgentTools handler tree is captured (context-based stripping overcome by the dev bridge). *)
@@ -1987,7 +2268,7 @@ VerificationTest[
     ! FreeQ[ adminPayload, Wolfram`AgentTools`Server`Cloud`Private`runCloudAdminAPI ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Admin-Payload-CapturesHandler@@Tests/CloudDeployment.wlt:1986,1-1991,2"
+    TestID   -> "Admin-Payload-CapturesHandler"
 ]
 
 (* The gathered definitions are injected via Language`ExtendedFullDefinition[ ] = defs. *)
@@ -1995,7 +2276,7 @@ VerificationTest[
     ! FreeQ[ adminPayload, HoldPattern[ Language`ExtendedFullDefinition[ ] = _ ] ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Admin-Payload-HasEFDInjection@@Tests/CloudDeployment.wlt:1994,1-1999,2"
+    TestID   -> "Admin-Payload-HasEFDInjection"
 ]
 
 (* The captured deployment base is embedded, so the deployed handler resolves its own /mcp sibling. *)
@@ -2003,7 +2284,7 @@ VerificationTest[
     ! FreeQ[ adminPayload, "https://www.wolframcloud.com/obj/user/dir" ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Admin-Payload-EmbedsBase@@Tests/CloudDeployment.wlt:2002,1-2007,2"
+    TestID   -> "Admin-Payload-EmbedsBase"
 ]
 
 (* An empty DefinitionList needs no injection: just the held handler call, no EFD assignment. *)
@@ -2015,7 +2296,7 @@ VerificationTest[
     ],
     { Delayed, True },
     SameTest -> MatchQ,
-    TestID   -> "Admin-InjectDefinitions-EmptyNoInjection@@Tests/CloudDeployment.wlt:2010,1-2019,2"
+    TestID   -> "Admin-InjectDefinitions-EmptyNoInjection"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2035,7 +2316,7 @@ VerificationTest[
     ],
     { Delayed, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Admin-PayloadLight-LoadsPacletNoBundle@@Tests/CloudDeployment.wlt:2027,1-2039,2"
+    TestID   -> "Admin-PayloadLight-LoadsPacletNoBundle"
 ]
 
 (* The light payload is orders of magnitude smaller than the bundled one. *)
@@ -2044,7 +2325,7 @@ VerificationTest[
         ByteCount @ adminPayload / 100,
     True,
     SameTest -> MatchQ,
-    TestID   -> "Admin-PayloadLight-IsSmall@@Tests/CloudDeployment.wlt:2042,1-2048,2"
+    TestID   -> "Admin-PayloadLight-IsSmall"
 ]
 
 (* The single-argument form dispatches on the detected availability. *)
@@ -2058,7 +2339,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Admin-Payload-DispatchesLightWhenAvailable@@Tests/CloudDeployment.wlt:2051,1-2062,2"
+    TestID   -> "Admin-Payload-DispatchesLightWhenAvailable"
 ]
 
 VerificationTest[
@@ -2071,7 +2352,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Admin-Payload-DispatchesHeavyWhenUnavailable@@Tests/CloudDeployment.wlt:2064,1-2075,2"
+    TestID   -> "Admin-Payload-DispatchesHeavyWhenUnavailable"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2083,7 +2364,7 @@ VerificationTest[
     FileExistsQ @ FileNameJoin @ { PacletObject[ "Wolfram/AgentTools" ][ "AssetLocation", "Cloud" ], "admin.html" },
     True,
     SameTest -> MatchQ,
-    TestID   -> "Admin-Assets-FileExists@@Tests/CloudDeployment.wlt:2082,1-2087,2"
+    TestID   -> "Admin-Assets-FileExists"
 ]
 
 (* admin.html is self-contained (inline style/script, no external /assets references), resolves the sibling
@@ -2097,7 +2378,7 @@ VerificationTest[
     ],
     { True, False },
     SameTest -> MatchQ,
-    TestID   -> "Admin-Assets-Content@@Tests/CloudDeployment.wlt:2091,1-2101,2"
+    TestID   -> "Admin-Assets-Content"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2168,7 +2449,7 @@ VerificationTest[
         "usableAfterRevoke"  -> 401
     },
     SameTest -> MatchQ,
-    TestID   -> "Admin-KeyManagement-EndToEnd@@Tests/CloudDeployment.wlt:2158,1-2172,2"
+    TestID   -> "Admin-KeyManagement-EndToEnd"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2205,7 +2486,7 @@ VerificationTest[
     ! FreeQ[ UpValues @ Wolfram`AgentTools`MCPServerObject, CloudDeploy ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Directory-UpValueRegistered@@Tests/CloudDeployment.wlt:2204,1-2209,2"
+    TestID   -> "CloudDeploy-Directory-UpValueRegistered"
 ]
 
 (* The NotCloudConnected and InvalidCloudTarget message tags are registered (throwFailure requires them). *)
@@ -2213,7 +2494,7 @@ VerificationTest[
     AllTrue[ { "NotCloudConnected", "InvalidCloudTarget" }, StringQ @ MessageName[ Wolfram`AgentTools`AgentTools, # ] & ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Directory-MessageTagsExist@@Tests/CloudDeployment.wlt:2212,1-2217,2"
+    TestID   -> "CloudDeploy-Directory-MessageTagsExist"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2234,7 +2515,7 @@ VerificationTest[
         "https://www.wolframcloud.com/obj/user/deploydir/api/admin"
     },
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Directory-SubObjectPaths@@Tests/CloudDeployment.wlt:2224,1-2238,2"
+    TestID   -> "CloudDeploy-Directory-SubObjectPaths"
 ]
 
 (* An explicit CloudObject target is used as the directory as given. *)
@@ -2242,7 +2523,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Cloud`Private`resolveDeploymentDirectory[ cloudDirFakeDir, "Private" ],
     cloudDirFakeDir,
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Directory-ResolveCloudObjectPassthrough@@Tests/CloudDeployment.wlt:2241,1-2246,2"
+    TestID   -> "CloudDeploy-Directory-ResolveCloudObjectPassthrough"
 ]
 
 (* The resolved directory is stripped to a bare CloudObject: plain CloudDeploy returns an option-free
@@ -2253,7 +2534,7 @@ VerificationTest[
         CloudObject[ "https://www.wolframcloud.com/obj/user/deploydir", Permissions -> "Private" ],
     cloudDirFakeDir,
     SameTest -> SameQ,
-    TestID   -> "CloudDeploy-Directory-BareDirectoryObject@@Tests/CloudDeployment.wlt:2251,1-2257,2"
+    TestID   -> "CloudDeploy-Directory-BareDirectoryObject"
 ]
 
 (* An explicit (String or CloudObject) target is cleared with DeleteObject before deploying, restoring
@@ -2270,7 +2551,7 @@ VerificationTest[
     ],
     { cloudDirFakeDir, cloudDirFakeDir },
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Directory-ClearsExplicitTarget@@Tests/CloudDeployment.wlt:2262,1-2274,2"
+    TestID   -> "CloudDeploy-Directory-ClearsExplicitTarget"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2283,7 +2564,7 @@ VerificationTest[
     Quiet @ CloudDeploy[ cloudDirServer, 42 ],
     Failure[ tag_String /; StringEndsQ[ tag, "InvalidCloudTarget" ], _Association ],
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Directory-InvalidTarget@@Tests/CloudDeployment.wlt:2282,1-2287,2"
+    TestID   -> "CloudDeploy-Directory-InvalidTarget"
 ]
 
 (* A disconnected session fails fast with NotCloudConnected rather than emitting an opaque cloud error. *)
@@ -2291,7 +2572,7 @@ VerificationTest[
     Quiet @ Block[ { $CloudConnected = False }, CloudDeploy[ cloudDirServer ] ],
     Failure[ tag_String /; StringEndsQ[ tag, "NotCloudConnected" ], _Association ],
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Directory-NotCloudConnected@@Tests/CloudDeployment.wlt:2290,1-2295,2"
+    TestID   -> "CloudDeploy-Directory-NotCloudConnected"
 ]
 
 (* A bare Permissions rule as the second argument is an option, not a target: it routes to the anonymous
@@ -2300,7 +2581,7 @@ VerificationTest[
     Quiet @ Block[ { $CloudConnected = False }, CloudDeploy[ cloudDirServer, Permissions -> "Private" ] ],
     Failure[ tag_String /; StringEndsQ[ tag, "NotCloudConnected" ], _Association ],
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Directory-OptionsNotTarget@@Tests/CloudDeployment.wlt:2299,1-2304,2"
+    TestID   -> "CloudDeploy-Directory-OptionsNotTarget"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2312,14 +2593,14 @@ VerificationTest[
     MemberQ[ Wolfram`AgentTools`$AgentToolsProtectedNames, "Wolfram`AgentTools`CloudDeployMCPServerBundle" ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Bundle-Export-Protected@@Tests/CloudDeployment.wlt:2311,1-2316,2"
+    TestID   -> "CloudDeploy-Bundle-Export-Protected"
 ]
 
 VerificationTest[
     MatchQ[ DownValues @ Wolfram`AgentTools`CloudDeployMCPServerBundle, { __ } ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Bundle-Export-HasDefinition@@Tests/CloudDeployment.wlt:2318,1-2323,2"
+    TestID   -> "CloudDeploy-Bundle-Export-HasDefinition"
 ]
 
 (* The wrapper routes to the same directory-bundle implementation as the CloudDeploy UpValue: a
@@ -2328,7 +2609,7 @@ VerificationTest[
     Quiet @ Block[ { $CloudConnected = False }, Wolfram`AgentTools`CloudDeployMCPServerBundle @ cloudDirServer ],
     Failure[ tag_String /; StringEndsQ[ tag, "NotCloudConnected" ], _Association ],
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Bundle-NotCloudConnected@@Tests/CloudDeployment.wlt:2327,1-2332,2"
+    TestID   -> "CloudDeploy-Bundle-NotCloudConnected"
 ]
 
 (* Argument validation also matches the UpValue path: an invalid second argument -> InvalidCloudTarget. *)
@@ -2336,7 +2617,7 @@ VerificationTest[
     Quiet @ Wolfram`AgentTools`CloudDeployMCPServerBundle[ cloudDirServer, 42 ],
     Failure[ tag_String /; StringEndsQ[ tag, "InvalidCloudTarget" ], _Association ],
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Bundle-InvalidTarget@@Tests/CloudDeployment.wlt:2335,1-2340,2"
+    TestID   -> "CloudDeploy-Bundle-InvalidTarget"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2405,7 +2686,7 @@ VerificationTest[
         "mcpCall"          -> "1011"
     },
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Directory-EndToEnd@@Tests/CloudDeployment.wlt:2395,1-2409,2"
+    TestID   -> "CloudDeploy-Directory-EndToEnd"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2444,7 +2725,7 @@ VerificationTest[
         "mcpDeployed"   -> True
     },
     SameTest -> MatchQ,
-    TestID   -> "CloudDeploy-Directory-OverwritesExplicitTarget@@Tests/CloudDeployment.wlt:2438,1-2448,2"
+    TestID   -> "CloudDeploy-Directory-OverwritesExplicitTarget"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

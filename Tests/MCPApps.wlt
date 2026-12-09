@@ -8,14 +8,14 @@ VerificationTest[
     Needs[ "Wolfram`AgentToolsTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/MCPApps.wlt:7,1-12,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`AgentTools`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/MCPApps.wlt:14,1-19,2"
+    TestID   -> "LoadContext"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -31,75 +31,48 @@ VerificationTest[
 (*UI-Capable Clients*)
 VerificationTest[
     Wolfram`AgentTools`Common`clientSupportsUIQ @ <|
-        "method" -> "initialize",
-        "params" -> <|
-            "protocolVersion" -> "2024-11-05",
-            "capabilities" -> <|
-                "extensions" -> <|
-                    "io.modelcontextprotocol/ui" -> <|
-                        "mimeTypes" -> { "text/html;profile=mcp-app" }
-                    |>
-                |>
-            |>,
-            "clientInfo" -> <| "name" -> "claude-desktop", "version" -> "1.0.0" |>
+        "extensions" -> <|
+            "io.modelcontextprotocol/ui" -> <|
+                "mimeTypes" -> { "text/html;profile=mcp-app" }
+            |>
         |>
     |>,
     True,
     SameTest -> Equal,
-    TestID   -> "ClientSupportsUIQ-UIClient@@Tests/MCPApps.wlt:32,1-50,2"
+    TestID   -> "ClientSupportsUIQ-UIClient"
 ]
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*Non-UI Clients*)
 VerificationTest[
-    Wolfram`AgentTools`Common`clientSupportsUIQ @ <|
-        "method" -> "initialize",
-        "params" -> <|
-            "protocolVersion" -> "2024-11-05",
-            "capabilities" -> <| |>,
-            "clientInfo" -> <| "name" -> "test-client" |>
-        |>
-    |>,
+    Wolfram`AgentTools`Common`clientSupportsUIQ @ <| |>,
     False,
     SameTest -> Equal,
-    TestID   -> "ClientSupportsUIQ-NoExtensions@@Tests/MCPApps.wlt:55,1-67,2"
+    TestID   -> "ClientSupportsUIQ-NoExtensions"
 ]
 
 VerificationTest[
-    Wolfram`AgentTools`Common`clientSupportsUIQ @ <|
-        "method" -> "initialize",
-        "params" -> <|
-            "protocolVersion" -> "2024-11-05",
-            "capabilities" -> <|
-                "extensions" -> <| "other/extension" -> <| |> |>
-            |>,
-            "clientInfo" -> <| "name" -> "test-client" |>
-        |>
-    |>,
+    Wolfram`AgentTools`Common`clientSupportsUIQ @ <| "extensions" -> <| "other/extension" -> <| |> |> |>,
     False,
     SameTest -> Equal,
-    TestID   -> "ClientSupportsUIQ-OtherExtension@@Tests/MCPApps.wlt:69,1-83,2"
+    TestID   -> "ClientSupportsUIQ-OtherExtension"
 ]
 
+(* Capabilities are missing when a legacy initialize request has none: *)
 VerificationTest[
-    Wolfram`AgentTools`Common`clientSupportsUIQ @ <|
-        "method" -> "initialize",
-        "params" -> <|
-            "protocolVersion" -> "2024-11-05",
-            "clientInfo" -> <| "name" -> "test-client" |>
-        |>
-    |>,
+    Wolfram`AgentTools`Common`clientSupportsUIQ @ Missing[ "KeyAbsent", "capabilities" ],
     False,
     SameTest -> Equal,
-    TestID   -> "ClientSupportsUIQ-NoCapabilities@@Tests/MCPApps.wlt:85,1-96,2"
+    TestID   -> "ClientSupportsUIQ-NoCapabilities"
 ]
 
+(* The extension's settings are not checked: *)
 VerificationTest[
-    Wolfram`AgentTools`Common`clientSupportsUIQ @ <| "method" -> "initialize" |>,
-    False,
+    Wolfram`AgentTools`Common`clientSupportsUIQ @ <| "extensions" -> <| "io.modelcontextprotocol/ui" -> <| |> |> |>,
+    True,
     SameTest -> Equal,
-    TestID   -> "ClientSupportsUIQ-NoParams@@Tests/MCPApps.wlt:98,1-103,2"
+    TestID   -> "ClientSupportsUIQ-EmptySettings"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -109,14 +82,14 @@ VerificationTest[
     Wolfram`AgentTools`Common`clientSupportsUIQ @ "not an association",
     False,
     SameTest -> Equal,
-    TestID   -> "ClientSupportsUIQ-NonAssociation@@Tests/MCPApps.wlt:108,1-113,2"
+    TestID   -> "ClientSupportsUIQ-NonAssociation"
 ]
 
 VerificationTest[
     Wolfram`AgentTools`Common`clientSupportsUIQ @ Null,
     False,
     SameTest -> Equal,
-    TestID   -> "ClientSupportsUIQ-Null@@Tests/MCPApps.wlt:115,1-120,2"
+    TestID   -> "ClientSupportsUIQ-Null"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -133,7 +106,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "MCPAppsEnabled-NotSet@@Tests/MCPApps.wlt:129,1-137,2"
+    TestID   -> "MCPAppsEnabled-NotSet"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -146,7 +119,7 @@ VerificationTest[
     ],
     False,
     SameTest -> Equal,
-    TestID   -> "MCPAppsEnabled-FalseLowercase@@Tests/MCPApps.wlt:142,1-150,2"
+    TestID   -> "MCPAppsEnabled-FalseLowercase"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -159,7 +132,7 @@ VerificationTest[
     ],
     False,
     SameTest -> Equal,
-    TestID   -> "MCPAppsEnabled-FalseMixedCase@@Tests/MCPApps.wlt:155,1-163,2"
+    TestID   -> "MCPAppsEnabled-FalseMixedCase"
 ]
 
 VerificationTest[
@@ -169,7 +142,7 @@ VerificationTest[
     ],
     False,
     SameTest -> Equal,
-    TestID   -> "MCPAppsEnabled-FalseUppercase@@Tests/MCPApps.wlt:165,1-173,2"
+    TestID   -> "MCPAppsEnabled-FalseUppercase"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -182,7 +155,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "MCPAppsEnabled-TrueString@@Tests/MCPApps.wlt:178,1-186,2"
+    TestID   -> "MCPAppsEnabled-TrueString"
 ]
 
 VerificationTest[
@@ -192,7 +165,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "MCPAppsEnabled-OneString@@Tests/MCPApps.wlt:188,1-196,2"
+    TestID   -> "MCPAppsEnabled-OneString"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -207,13 +180,9 @@ VerificationTest[
         Wolfram`AgentTools`Common`$clientSupportsUI =
             Wolfram`AgentTools`Common`mcpAppsEnabledQ[ ] &&
             Wolfram`AgentTools`Common`clientSupportsUIQ @ <|
-                "params" -> <|
-                    "capabilities" -> <|
-                        "extensions" -> <|
-                            "io.modelcontextprotocol/ui" -> <|
-                                "mimeTypes" -> { "text/html;profile=mcp-app" }
-                            |>
-                        |>
+                "extensions" -> <|
+                    "io.modelcontextprotocol/ui" -> <|
+                        "mimeTypes" -> { "text/html;profile=mcp-app" }
                     |>
                 |>
             |>;
@@ -221,7 +190,7 @@ VerificationTest[
     ],
     False,
     SameTest -> Equal,
-    TestID   -> "MCPAppsEnabled-Integration-DisablesUI@@Tests/MCPApps.wlt:201,1-225,2"
+    TestID   -> "MCPAppsEnabled-Integration-DisablesUI"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -240,7 +209,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "InitResponse-IncludesExtensions@@Tests/MCPApps.wlt:234,1-244,2"
+    TestID   -> "InitResponse-IncludesExtensions"
 ]
 
 VerificationTest[
@@ -252,7 +221,7 @@ VerificationTest[
     ],
     <| "mimeTypes" -> { "text/html;profile=mcp-app" } |>,
     SameTest -> MatchQ,
-    TestID   -> "InitResponse-ExtensionsStructure@@Tests/MCPApps.wlt:246,1-256,2"
+    TestID   -> "InitResponse-ExtensionsStructure"
 ]
 
 VerificationTest[
@@ -264,7 +233,7 @@ VerificationTest[
     ],
     { "text/html;profile=mcp-app" },
     SameTest -> MatchQ,
-    TestID   -> "InitResponse-ExtensionsMimeType@@Tests/MCPApps.wlt:258,1-268,2"
+    TestID   -> "InitResponse-ExtensionsMimeType"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -279,7 +248,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "InitResponse-OmitsExtensionsWhenFalse@@Tests/MCPApps.wlt:273,1-283,2"
+    TestID   -> "InitResponse-OmitsExtensionsWhenFalse"
 ]
 
 VerificationTest[
@@ -291,7 +260,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "InitResponse-OmitsExtensionsWhenUnset@@Tests/MCPApps.wlt:285,1-295,2"
+    TestID   -> "InitResponse-OmitsExtensionsWhenUnset"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -306,7 +275,7 @@ VerificationTest[
     ],
     { True, True, True },
     SameTest -> Equal,
-    TestID   -> "InitResponse-StandardFieldsPresent@@Tests/MCPApps.wlt:300,1-310,2"
+    TestID   -> "InitResponse-StandardFieldsPresent"
 ]
 
 VerificationTest[
@@ -318,7 +287,7 @@ VerificationTest[
     ],
     <| "name" -> "TestServer", "version" -> "1.0.0" |>,
     SameTest -> MatchQ,
-    TestID   -> "InitResponse-ServerInfo@@Tests/MCPApps.wlt:312,1-322,2"
+    TestID   -> "InitResponse-ServerInfo"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -333,7 +302,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "InitResponse-BackwardCompat4Arg@@Tests/MCPApps.wlt:327,1-337,2"
+    TestID   -> "InitResponse-BackwardCompat4Arg"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -361,7 +330,7 @@ VerificationTest[
         "meta"     -> _Association
     } ],
     SameTest -> MatchQ,
-    TestID   -> "LoadUIResource-HTMLOnly@@Tests/MCPApps.wlt:346,1-365,2"
+    TestID   -> "LoadUIResource-HTMLOnly"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -388,7 +357,7 @@ VerificationTest[
         "meta"     -> KeyValuePattern[ "ui" -> _Association ]
     } ],
     SameTest -> MatchQ,
-    TestID   -> "LoadUIResource-WithJSON@@Tests/MCPApps.wlt:370,1-392,2"
+    TestID   -> "LoadUIResource-WithJSON"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -406,7 +375,7 @@ VerificationTest[
     ],
     "ui://wolfram/wolframalpha-viewer",
     SameTest -> Equal,
-    TestID   -> "LoadUIResource-URIFromFileName@@Tests/MCPApps.wlt:397,1-410,2"
+    TestID   -> "LoadUIResource-URIFromFileName"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -424,7 +393,7 @@ VerificationTest[
     ],
     <| |>,
     SameTest -> MatchQ,
-    TestID   -> "LoadUIResource-EmptyMeta@@Tests/MCPApps.wlt:415,1-428,2"
+    TestID   -> "LoadUIResource-EmptyMeta"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -441,7 +410,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "InitializeUIResources-ReturnsAssociation@@Tests/MCPApps.wlt:437,1-445,2"
+    TestID   -> "InitializeUIResources-ReturnsAssociation"
 ]
 
 VerificationTest[
@@ -451,7 +420,7 @@ VerificationTest[
     ],
     { "ui://wolfram/evaluator-viewer", "ui://wolfram/mcp-apps-test", "ui://wolfram/notebook-viewer", "ui://wolfram/wolframalpha-viewer" },
     SameTest -> Equal,
-    TestID   -> "InitializeUIResources-LoadsAllApps@@Tests/MCPApps.wlt:447,1-455,2"
+    TestID   -> "InitializeUIResources-LoadsAllApps"
 ]
 
 VerificationTest[
@@ -461,7 +430,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "InitializeUIResources-HTMLIsString@@Tests/MCPApps.wlt:457,1-465,2"
+    TestID   -> "InitializeUIResources-HTMLIsString"
 ]
 
 VerificationTest[
@@ -471,7 +440,7 @@ VerificationTest[
     ],
     "text/html;profile=mcp-app",
     SameTest -> Equal,
-    TestID   -> "InitializeUIResources-MimeType@@Tests/MCPApps.wlt:467,1-475,2"
+    TestID   -> "InitializeUIResources-MimeType"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -484,7 +453,7 @@ VerificationTest[
     ],
     KeyValuePattern[ "ui" -> KeyValuePattern[ "csp" -> _Association ] ],
     SameTest -> MatchQ,
-    TestID   -> "InitializeUIResources-MetadataLoaded@@Tests/MCPApps.wlt:480,1-488,2"
+    TestID   -> "InitializeUIResources-MetadataLoaded"
 ]
 
 VerificationTest[
@@ -496,7 +465,7 @@ VerificationTest[
     ],
     { "https://www.wolframcloud.com", "https://wolfr.am" },
     SameTest -> Equal,
-    TestID   -> "InitializeUIResources-EvaluatorFrameDomains@@Tests/MCPApps.wlt:490,1-500,2"
+    TestID   -> "InitializeUIResources-EvaluatorFrameDomains"
 ]
 
 (* connect-src must allow data: URIs so the notebook embedder can instantiate
@@ -510,7 +479,7 @@ VerificationTest[
     ],
     { "https://www.wolframcloud.com", "data:" },
     SameTest -> Equal,
-    TestID   -> "InitializeUIResources-EvaluatorConnectDomains@@Tests/MCPApps.wlt:504,1-514,2"
+    TestID   -> "InitializeUIResources-EvaluatorConnectDomains"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -527,7 +496,7 @@ VerificationTest[
     ],
     <| |>,
     SameTest -> MatchQ,
-    TestID   -> "InitializeUIResources-GracefulFallback@@Tests/MCPApps.wlt:519,1-531,2"
+    TestID   -> "InitializeUIResources-GracefulFallback"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -547,7 +516,7 @@ VerificationTest[
     ],
     { KeyValuePattern[ { "uri" -> _String, "name" -> _String, "mimeType" -> _String } ].. },
     SameTest -> MatchQ,
-    TestID   -> "ListUIResources-ReturnsWhenUISupported@@Tests/MCPApps.wlt:540,1-551,2"
+    TestID   -> "ListUIResources-ReturnsWhenUISupported"
 ]
 
 VerificationTest[
@@ -560,7 +529,7 @@ VerificationTest[
     ],
     4,
     SameTest -> Equal,
-    TestID   -> "ListUIResources-ReturnsFourResources@@Tests/MCPApps.wlt:553,1-564,2"
+    TestID   -> "ListUIResources-ReturnsFourResources"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -576,7 +545,7 @@ VerificationTest[
     ],
     { },
     SameTest -> Equal,
-    TestID   -> "ListUIResources-EmptyWhenNoUI@@Tests/MCPApps.wlt:569,1-580,2"
+    TestID   -> "ListUIResources-EmptyWhenNoUI"
 ]
 
 VerificationTest[
@@ -589,7 +558,7 @@ VerificationTest[
     ],
     { },
     SameTest -> Equal,
-    TestID   -> "ListUIResources-EmptyWhenUnset@@Tests/MCPApps.wlt:582,1-593,2"
+    TestID   -> "ListUIResources-EmptyWhenUnset"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -605,7 +574,7 @@ VerificationTest[
     ],
     { "ui://wolfram/evaluator-viewer", "ui://wolfram/mcp-apps-test", "ui://wolfram/notebook-viewer", "ui://wolfram/wolframalpha-viewer" },
     SameTest -> Equal,
-    TestID   -> "ListUIResources-CorrectURIs@@Tests/MCPApps.wlt:598,1-609,2"
+    TestID   -> "ListUIResources-CorrectURIs"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -633,7 +602,7 @@ VerificationTest[
         "_meta"    -> _Association
     } ] } ],
     SameTest -> MatchQ,
-    TestID   -> "ReadUIResource-ValidURI@@Tests/MCPApps.wlt:618,1-637,2"
+    TestID   -> "ReadUIResource-ValidURI"
 ]
 
 VerificationTest[
@@ -650,7 +619,7 @@ VerificationTest[
     ],
     _String? (StringContainsQ[ "<!DOCTYPE html>" | "<html" ]),
     SameTest -> MatchQ,
-    TestID   -> "ReadUIResource-HTMLContent@@Tests/MCPApps.wlt:639,1-654,2"
+    TestID   -> "ReadUIResource-HTMLContent"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -669,7 +638,7 @@ VerificationTest[
     ],
     _Failure,
     SameTest -> MatchQ,
-    TestID   -> "ReadUIResource-UnknownURI@@Tests/MCPApps.wlt:659,1-673,2"
+    TestID   -> "ReadUIResource-UnknownURI"
 ]
 
 VerificationTest[
@@ -685,7 +654,7 @@ VerificationTest[
     ],
     _Failure,
     SameTest -> MatchQ,
-    TestID   -> "ReadUIResource-InvalidURIType@@Tests/MCPApps.wlt:675,1-689,2"
+    TestID   -> "ReadUIResource-InvalidURIType"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -712,7 +681,7 @@ VerificationTest[
         "result"  -> KeyValuePattern[ "contents" -> { _Association.. } ]
     } ],
     SameTest -> MatchQ,
-    TestID   -> "HandleResourceRead-ValidURI@@Tests/MCPApps.wlt:698,1-716,2"
+    TestID   -> "HandleResourceRead-ValidURI"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -738,7 +707,7 @@ VerificationTest[
         } ]
     } ],
     SameTest -> MatchQ,
-    TestID   -> "HandleResourceRead-UnknownURIError@@Tests/MCPApps.wlt:721,1-742,2"
+    TestID   -> "HandleResourceRead-UnknownURIError"
 ]
 
 VerificationTest[
@@ -755,7 +724,7 @@ VerificationTest[
     ],
     -32602,
     SameTest -> Equal,
-    TestID   -> "HandleResourceRead-ErrorCodeIs32602@@Tests/MCPApps.wlt:744,1-759,2"
+    TestID   -> "HandleResourceRead-ErrorCodeIs32602"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -775,7 +744,7 @@ VerificationTest[
     ],
     { True, -32603 },
     SameTest -> MatchQ,
-    TestID   -> "HandleResourceRead-InvalidParamsReturnsInternalError@@Tests/MCPApps.wlt:764,1-779,2"
+    TestID   -> "HandleResourceRead-InvalidParamsReturnsInternalError"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -795,7 +764,7 @@ VerificationTest[
     ],
     -32603,
     SameTest -> Equal,
-    TestID   -> "HandleResourceRead-MissingParamsReturnsInternalError@@Tests/MCPApps.wlt:784,1-799,2"
+    TestID   -> "HandleResourceRead-MissingParamsReturnsInternalError"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -818,7 +787,7 @@ VerificationTest[
         "result" -> KeyValuePattern[ "resources" -> { __Association } ]
     } ],
     SameTest -> MatchQ,
-    TestID   -> "HandleMethod-ResourcesList-UIClient@@Tests/MCPApps.wlt:805,1-822,2"
+    TestID   -> "HandleMethod-ResourcesList-UIClient"
 ]
 
 VerificationTest[
@@ -837,7 +806,7 @@ VerificationTest[
         "result" -> KeyValuePattern[ "resources" -> { } ]
     } ],
     SameTest -> MatchQ,
-    TestID   -> "HandleMethod-ResourcesList-NonUIClient@@Tests/MCPApps.wlt:824,1-841,2"
+    TestID   -> "HandleMethod-ResourcesList-NonUIClient"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -864,7 +833,7 @@ VerificationTest[
         } ] } ]
     } ],
     SameTest -> MatchQ,
-    TestID   -> "HandleMethod-ResourcesRead-ValidURI@@Tests/MCPApps.wlt:847,1-868,2"
+    TestID   -> "HandleMethod-ResourcesRead-ValidURI"
 ]
 
 VerificationTest[
@@ -882,11 +851,11 @@ VerificationTest[
     KeyValuePattern[ {
         "error" -> KeyValuePattern[ {
             "code"    -> -32602,
-            "message" -> _String? (StringContainsQ[ "ui://wolfram/unknown" ])
+            "message" -> "UI resource not found: ui://wolfram/unknown."
         } ]
     } ],
     SameTest -> MatchQ,
-    TestID   -> "HandleMethod-ResourcesRead-UnknownURI@@Tests/MCPApps.wlt:870,1-890,2"
+    TestID   -> "HandleMethod-ResourcesRead-UnknownURI"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -905,7 +874,7 @@ VerificationTest[
     ],
     { "_meta" -> _Association },
     SameTest -> MatchQ,
-    TestID   -> "ToolUIMetadata-KnownToolWithUI@@Tests/MCPApps.wlt:899,1-909,2"
+    TestID   -> "ToolUIMetadata-KnownToolWithUI"
 ]
 
 VerificationTest[
@@ -918,7 +887,7 @@ VerificationTest[
     ],
     "ui://wolfram/wolframalpha-viewer",
     SameTest -> Equal,
-    TestID   -> "ToolUIMetadata-CorrectResourceURI@@Tests/MCPApps.wlt:911,1-922,2"
+    TestID   -> "ToolUIMetadata-CorrectResourceURI"
 ]
 
 VerificationTest[
@@ -931,7 +900,7 @@ VerificationTest[
     ],
     { "model", "app" },
     SameTest -> Equal,
-    TestID   -> "ToolUIMetadata-CorrectVisibility@@Tests/MCPApps.wlt:924,1-935,2"
+    TestID   -> "ToolUIMetadata-CorrectVisibility"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -946,7 +915,7 @@ VerificationTest[
     ],
     { },
     SameTest -> Equal,
-    TestID   -> "ToolUIMetadata-WolframAlphaNoDeploy@@Tests/MCPApps.wlt:940,1-950,2"
+    TestID   -> "ToolUIMetadata-WolframAlphaNoDeploy"
 ]
 
 VerificationTest[
@@ -955,7 +924,7 @@ VerificationTest[
     ],
     { "_meta" -> KeyValuePattern[ "ui" -> KeyValuePattern[ "resourceUri" -> "ui://wolfram/evaluator-viewer" ] ] },
     SameTest -> MatchQ,
-    TestID   -> "ToolUIMetadata-EvaluatorTool@@Tests/MCPApps.wlt:952,1-959,2"
+    TestID   -> "ToolUIMetadata-EvaluatorTool"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -967,7 +936,7 @@ VerificationTest[
     ],
     { },
     SameTest -> Equal,
-    TestID   -> "ToolUIMetadata-UnknownTool@@Tests/MCPApps.wlt:964,1-971,2"
+    TestID   -> "ToolUIMetadata-UnknownTool"
 ]
 
 VerificationTest[
@@ -976,7 +945,7 @@ VerificationTest[
     ],
     { },
     SameTest -> Equal,
-    TestID   -> "ToolUIMetadata-KnownToolNoUI@@Tests/MCPApps.wlt:973,1-980,2"
+    TestID   -> "ToolUIMetadata-KnownToolNoUI"
 ]
 
 VerificationTest[
@@ -985,7 +954,7 @@ VerificationTest[
     ],
     { },
     SameTest -> Equal,
-    TestID   -> "ToolUIMetadata-KnownToolUIUnset@@Tests/MCPApps.wlt:982,1-989,2"
+    TestID   -> "ToolUIMetadata-KnownToolUIUnset"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1009,7 +978,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "WithToolUIMetadata-AddsMetaToKnownTool@@Tests/MCPApps.wlt:998,1-1013,2"
+    TestID   -> "WithToolUIMetadata-AddsMetaToKnownTool"
 ]
 
 VerificationTest[
@@ -1026,7 +995,7 @@ VerificationTest[
     ],
     False,
     SameTest -> Equal,
-    TestID   -> "WithToolUIMetadata-NoMetaForUnknownTool@@Tests/MCPApps.wlt:1015,1-1030,2"
+    TestID   -> "WithToolUIMetadata-NoMetaForUnknownTool"
 ]
 
 VerificationTest[
@@ -1042,7 +1011,7 @@ VerificationTest[
     ],
     "ui://wolfram/wolframalpha-viewer",
     SameTest -> Equal,
-    TestID   -> "WithToolUIMetadata-CorrectMetaContent@@Tests/MCPApps.wlt:1032,1-1046,2"
+    TestID   -> "WithToolUIMetadata-CorrectMetaContent"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1057,7 +1026,7 @@ VerificationTest[
     ],
     { <| "name" -> "WolframAlpha", "description" -> "test", "inputSchema" -> <| |> |> },
     SameTest -> Equal,
-    TestID   -> "WithToolUIMetadata-NoChangesWhenNoUI@@Tests/MCPApps.wlt:1051,1-1061,2"
+    TestID   -> "WithToolUIMetadata-NoChangesWhenNoUI"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1073,7 +1042,7 @@ VerificationTest[
     ],
     { "WolframAlpha", "WA tool", <| "type" -> "object" |> },
     SameTest -> Equal,
-    TestID   -> "WithToolUIMetadata-PreservesExistingFields@@Tests/MCPApps.wlt:1066,1-1077,2"
+    TestID   -> "WithToolUIMetadata-PreservesExistingFields"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1099,7 +1068,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "HandleMethod-ToolsList-UIMetaPresent@@Tests/MCPApps.wlt:1083,1-1103,2"
+    TestID   -> "HandleMethod-ToolsList-UIMetaPresent"
 ]
 
 VerificationTest[
@@ -1121,7 +1090,7 @@ VerificationTest[
     ],
     False,
     SameTest -> Equal,
-    TestID   -> "HandleMethod-ToolsList-NoMetaForUnlinkedTool@@Tests/MCPApps.wlt:1105,1-1125,2"
+    TestID   -> "HandleMethod-ToolsList-NoMetaForUnlinkedTool"
 ]
 
 VerificationTest[
@@ -1141,7 +1110,7 @@ VerificationTest[
     ],
     False,
     SameTest -> Equal,
-    TestID   -> "HandleMethod-ToolsList-NoMetaWhenNoUI@@Tests/MCPApps.wlt:1127,1-1145,2"
+    TestID   -> "HandleMethod-ToolsList-NoMetaWhenNoUI"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1155,7 +1124,7 @@ VerificationTest[
     BooleanQ @ Wolfram`AgentTools`Common`$deployCloudNotebooks,
     True,
     SameTest -> Equal,
-    TestID   -> "DeployCloudNotebooks-Boolean@@Tests/MCPApps.wlt:1154,1-1159,2"
+    TestID   -> "DeployCloudNotebooks-Boolean"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1167,7 +1136,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "DeployCloudNotebooks-BlockTrue@@Tests/MCPApps.wlt:1164,1-1171,2"
+    TestID   -> "DeployCloudNotebooks-BlockTrue"
 ]
 
 VerificationTest[
@@ -1176,7 +1145,7 @@ VerificationTest[
     ],
     False,
     SameTest -> Equal,
-    TestID   -> "DeployCloudNotebooks-BlockFalse@@Tests/MCPApps.wlt:1173,1-1180,2"
+    TestID   -> "DeployCloudNotebooks-BlockFalse"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1195,7 +1164,7 @@ VerificationTest[
     ],
     _Failure,
     SameTest -> MatchQ,
-    TestID   -> "DeployCloudNotebookForMCPApp-AssertsDeployEnabled@@Tests/MCPApps.wlt:1189,1-1199,2"
+    TestID   -> "DeployCloudNotebookForMCPApp-AssertsDeployEnabled"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1205,7 +1174,7 @@ VerificationTest[
     Quiet @ Wolfram`AgentTools`Common`deployCloudNotebookForMCPApp[ "not a notebook", "id" ],
     _Failure,
     SameTest -> MatchQ,
-    TestID   -> "DeployCloudNotebookForMCPApp-NotANotebook@@Tests/MCPApps.wlt:1204,1-1209,2"
+    TestID   -> "DeployCloudNotebookForMCPApp-NotANotebook"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1223,7 +1192,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "DeployCloudNotebookForMCPApp-InlineReturnsString@@Tests/MCPApps.wlt:1214,1-1227,2"
+    TestID   -> "DeployCloudNotebookForMCPApp-InlineReturnsString"
 ]
 
 VerificationTest[
@@ -1241,7 +1210,7 @@ VerificationTest[
     ],
     _Notebook,
     SameTest -> MatchQ,
-    TestID   -> "DeployCloudNotebookForMCPApp-InlineRoundTrips@@Tests/MCPApps.wlt:1229,1-1245,2"
+    TestID   -> "DeployCloudNotebookForMCPApp-InlineRoundTrips"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1259,7 +1228,411 @@ VerificationTest[
     ],
     _Failure,
     SameTest -> MatchQ,
-    TestID   -> "DeployCloudNotebookForMCPApp-InlineAssertsDeployEnabled@@Tests/MCPApps.wlt:1250,1-1263,2"
+    TestID   -> "DeployCloudNotebookForMCPApp-InlineAssertsDeployEnabled"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*Delivery Methods*)
+(* The notebook is deployed with CloudDeploy when connected to the cloud, and uploaded to the public notebook
+   hosting API otherwise or if CloudDeploy fails. Both round trips are replaced by mocks here: cloudDeployNotebook
+   (or, one level down, cloudDeployTryAppearanceElements) stands in for CloudDeploy, and notebookUploadResponse
+   for the HTTP request to the hosting API. *)
+$deliveryTestNotebook = Notebook @ { Cell[ "1 + 1", "Input" ] };
+$deliveryTestUUID     = "7df88e25-37dc-4a7e-915d-4df1848a40e1";
+$deliveryTestURL      = "https://www.wolframcloud.com/obj/" <> $deliveryTestUUID;
+$cloudDeployTestURL   = "https://www.wolframcloud.com/obj/4a3711c2-43a3-4039-9423-f0cf055617a8";
+
+(* A canned answer of the hosting API *)
+hostingAPIResponse[ json_Association, code_Integer ] := HTTPResponse[
+    Developer`WriteRawJSONString @ json,
+    <| "StatusCode" -> code, "ContentType" -> "application/json" |>
+];
+
+$hostingAPISuccess = hostingAPIResponse[
+    <| "success" -> True, "code" -> 200, "uuid" -> "3dd142c8-cf4e-43fb-8b48-e22d742e3884", "result" -> $deliveryTestURL |>,
+    200
+];
+
+(* Runs deployCloudNotebookForMCPApp with mocked delivery methods (cloudDeployNotebook returns cloudDeployResult;
+   the hosting API answers with uploadResponse) and returns the result together with how many times each delivery
+   method was invoked and the state of $deployCloudNotebooks afterward. The session flags default to a
+   not-connected session with delivery enabled; individual tests override them through the options. *)
+Options[ deliveryTest ] = {
+    "CloudConnected"       -> False,
+    "DeployCloudNotebooks" -> True,
+    "UseCloudDeploy"       -> True,
+    "SizeLimit"            -> Automatic
+};
+
+deliveryTest[ cloudDeployResult_, uploadResponse_, opts: OptionsPattern[ ] ] :=
+    Module[ { settings, sizeLimit, deploys = 0, uploads = 0, result },
+        settings  = Association @ { opts };
+        sizeLimit = Replace[
+            Lookup[ settings, "SizeLimit", Automatic ],
+            Automatic :> Wolfram`AgentTools`UIResources`Private`$notebookUploadSizeLimit
+        ];
+        Block[
+            {
+                $CloudConnected = Lookup[ settings, "CloudConnected", False ],
+                Wolfram`AgentTools`Common`$deployCloudNotebooks         = Lookup[ settings, "DeployCloudNotebooks", True ],
+                Wolfram`AgentTools`UIResources`Private`$useCloudDeploy   = Lookup[ settings, "UseCloudDeploy", True ],
+                Wolfram`AgentTools`UIResources`Private`$notebookUploadSizeLimit = sizeLimit,
+                Wolfram`AgentTools`UIResources`Private`cloudDeployNotebook    = Function[ deploys++; cloudDeployResult ],
+                Wolfram`AgentTools`UIResources`Private`notebookUploadResponse = Function[ uploads++; uploadResponse ]
+            },
+            result = Wolfram`AgentTools`Common`deployCloudNotebookForMCPApp[ $deliveryTestNotebook, "some-id" ];
+            <|
+                "Result"               -> result,
+                "CloudDeploys"         -> deploys,
+                "Uploads"              -> uploads,
+                "DeployCloudNotebooks" -> Wolfram`AgentTools`Common`$deployCloudNotebooks
+            |>
+        ]
+    ];
+
+(* Not cloud connected: the hosting API is used *)
+VerificationTest[
+    deliveryTest[ $Failed, $hostingAPISuccess, "CloudConnected" -> False ],
+    <| "Result" -> $deliveryTestURL, "CloudDeploys" -> 1, "Uploads" -> 1, "DeployCloudNotebooks" -> True |>,
+    SameTest -> Equal,
+    TestID   -> "DeployCloudNotebookForMCPApp-NotConnected-UsesHostingAPI"
+]
+
+(* CloudDeploy succeeded: its URL is used and nothing is uploaded *)
+VerificationTest[
+    deliveryTest[ $cloudDeployTestURL, $hostingAPISuccess ],
+    <| "Result" -> $cloudDeployTestURL, "CloudDeploys" -> 1, "Uploads" -> 0, "DeployCloudNotebooks" -> True |>,
+    SameTest -> Equal,
+    TestID   -> "DeployCloudNotebookForMCPApp-CloudDeploy-NoUpload"
+]
+
+(* CloudDeploy failed: the hosting API is the fallback and delivery stays enabled *)
+VerificationTest[
+    deliveryTest[ $Failed, $hostingAPISuccess, "CloudConnected" -> True ],
+    <| "Result" -> $deliveryTestURL, "CloudDeploys" -> 1, "Uploads" -> 1, "DeployCloudNotebooks" -> True |>,
+    SameTest -> Equal,
+    TestID   -> "DeployCloudNotebookForMCPApp-CloudDeployFailed-UsesHostingAPI"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*Hosting API Failures*)
+
+(* The request itself failed (no network, timeout): delivery is disabled for the rest of the session *)
+VerificationTest[
+    deliveryTest[ $Failed, Failure[ "ConnectionFailure", <| "MessageTemplate" -> "Unable to perform the request." |> ] ],
+    <| "Result" -> $Failed, "CloudDeploys" -> 1, "Uploads" -> 1, "DeployCloudNotebooks" -> False |>,
+    SameTest -> Equal,
+    TestID   -> "DeployCloudNotebookForMCPApp-HostingAPI-ConnectionFailure-Disables"
+]
+
+(* An endpoint that is not deployed redirects to a login page (no JSON): delivery is disabled *)
+VerificationTest[
+    deliveryTest[ $Failed, HTTPResponse[ "", <| "StatusCode" -> 302, "ContentType" -> "text/plain" |> ] ],
+    <| "Result" -> $Failed, "CloudDeploys" -> 1, "Uploads" -> 1, "DeployCloudNotebooks" -> False |>,
+    SameTest -> Equal,
+    TestID   -> "DeployCloudNotebookForMCPApp-HostingAPI-Redirect-Disables"
+]
+
+(* A server error: delivery is disabled *)
+VerificationTest[
+    deliveryTest[
+        $Failed,
+        hostingAPIResponse[ <| "success" -> False, "code" -> 500, "tag" -> "InternalError", "result" -> Null |>, 500 ]
+    ],
+    <| "Result" -> $Failed, "CloudDeploys" -> 1, "Uploads" -> 1, "DeployCloudNotebooks" -> False |>,
+    SameTest -> Equal,
+    TestID   -> "DeployCloudNotebookForMCPApp-HostingAPI-ServerError-Disables"
+]
+
+(* A successful answer without a result URL is not usable either *)
+VerificationTest[
+    deliveryTest[
+        $Failed,
+        hostingAPIResponse[ <| "success" -> True, "code" -> 200, "result" -> Null |>, 200 ]
+    ],
+    <| "Result" -> $Failed, "CloudDeploys" -> 1, "Uploads" -> 1, "DeployCloudNotebooks" -> False |>,
+    SameTest -> Equal,
+    TestID   -> "DeployCloudNotebookForMCPApp-HostingAPI-NoResultURL-Disables"
+]
+
+(* A client error concerns only this notebook: delivery stays enabled for later notebooks *)
+VerificationTest[
+    deliveryTest[
+        $Failed,
+        hostingAPIResponse[
+            <|
+                "success" -> False,
+                "code"    -> 400,
+                "tag"     -> "NotebookTooLarge",
+                "message" -> "The specified notebook exceeds the maximum allowed size.",
+                "result"  -> Null
+            |>,
+            400
+        ]
+    ],
+    <| "Result" -> $Failed, "CloudDeploys" -> 1, "Uploads" -> 1, "DeployCloudNotebooks" -> True |>,
+    SameTest -> Equal,
+    TestID   -> "DeployCloudNotebookForMCPApp-HostingAPI-ClientError-StaysEnabled"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*Oversized Notebooks Are Not Uploaded*)
+VerificationTest[
+    deliveryTest[ $Failed, $hostingAPISuccess, "SizeLimit" -> 100 ],
+    <| "Result" -> $Failed, "CloudDeploys" -> 1, "Uploads" -> 0, "DeployCloudNotebooks" -> True |>,
+    SameTest -> Equal,
+    TestID   -> "DeployCloudNotebookForMCPApp-HostingAPI-TooLarge-NotUploaded"
+]
+
+(* The size limit is the API's 10 MB *)
+VerificationTest[
+    Wolfram`AgentTools`UIResources`Private`$notebookUploadSizeLimit,
+    10^7,
+    SameTest -> Equal,
+    TestID   -> "NotebookUploadSizeLimit-10MB"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*Temporary Notebook File*)
+(* The notebook is uploaded from a temporary .nb file that exists only for the duration of the request and round
+   trips back to the original notebook (up to the front end's added metadata). *)
+VerificationTest[
+    Module[ { file, existed, notebook },
+        Block[
+            {
+                $CloudConnected = False,
+                Wolfram`AgentTools`Common`$deployCloudNotebooks = True,
+                Wolfram`AgentTools`UIResources`Private`notebookUploadResponse = Function[
+                    file     = #;
+                    existed  = FileExistsQ @ #;
+                    notebook = Import[ #, "NB" ];
+                    $hostingAPISuccess
+                ]
+            },
+            Wolfram`AgentTools`Common`deployCloudNotebookForMCPApp[ $deliveryTestNotebook, "some-id" ]
+        ];
+        {
+            existed,
+            FileExtension @ file,
+            MatchQ[ notebook, _Notebook ],
+            ! FreeQ[ notebook, Cell[ "1 + 1", "Input", ___ ] ],
+            FileExistsQ @ file
+        }
+    ],
+    { True, "nb", True, True, False },
+    SameTest -> Equal,
+    TestID   -> "DeployCloudNotebookForMCPApp-HostingAPI-TemporaryFile"
+]
+
+(* The temporary file is removed even when the upload fails *)
+VerificationTest[
+    Module[ { file },
+        Block[
+            {
+                $CloudConnected = False,
+                Wolfram`AgentTools`Common`$deployCloudNotebooks = True,
+                Wolfram`AgentTools`UIResources`Private`notebookUploadResponse = Function[
+                    file = #;
+                    Failure[ "ConnectionFailure", <| "MessageTemplate" -> "Unable to perform the request." |> ]
+                ]
+            },
+            Wolfram`AgentTools`Common`deployCloudNotebookForMCPApp[ $deliveryTestNotebook, "some-id" ]
+        ];
+        { StringQ @ file, FileExistsQ @ file }
+    ],
+    { True, False },
+    SameTest -> Equal,
+    TestID   -> "DeployCloudNotebookForMCPApp-HostingAPI-TemporaryFileRemovedOnFailure"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*notebookUploadResult*)
+(* A well-formed success answer yields the hosted URL and leaves delivery enabled *)
+VerificationTest[
+    Block[ { Wolfram`AgentTools`Common`$deployCloudNotebooks = True },
+        {
+            Wolfram`AgentTools`UIResources`Private`notebookUploadResult @ $hostingAPISuccess,
+            Wolfram`AgentTools`Common`$deployCloudNotebooks
+        }
+    ],
+    { $deliveryTestURL, True },
+    SameTest -> Equal,
+    TestID   -> "NotebookUploadResult-Success"
+]
+
+(* A 4xx client error disables nothing *)
+VerificationTest[
+    Block[ { Wolfram`AgentTools`Common`$deployCloudNotebooks = True },
+        {
+            Wolfram`AgentTools`UIResources`Private`notebookUploadResult @ hostingAPIResponse[
+                <| "success" -> False, "code" -> 400, "tag" -> "InvalidNotebookFormat", "result" -> Null |>,
+                400
+            ],
+            Wolfram`AgentTools`Common`$deployCloudNotebooks
+        }
+    ],
+    { $Failed, True },
+    SameTest -> Equal,
+    TestID   -> "NotebookUploadResult-ClientError-StaysEnabled"
+]
+
+(* A non-HTTPResponse (a Failure from URLRead) disables delivery *)
+VerificationTest[
+    Block[ { Wolfram`AgentTools`Common`$deployCloudNotebooks = True },
+        {
+            Wolfram`AgentTools`UIResources`Private`notebookUploadResult @ Failure[ "ConnectionFailure", <| |> ],
+            Wolfram`AgentTools`Common`$deployCloudNotebooks
+        }
+    ],
+    { $Failed, False },
+    SameTest -> Equal,
+    TestID   -> "NotebookUploadResult-NonResponse-Disables"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*cloudDeployNotebook Gating*)
+(* CloudDeploy is only tried when connected to the cloud and not after an earlier failure *)
+VerificationTest[
+    Module[ { deploys = 0, result },
+        Block[
+            {
+                $CloudConnected = False,
+                Wolfram`AgentTools`UIResources`Private`$useCloudDeploy = True,
+                Wolfram`AgentTools`UIResources`Private`cloudDeployTryAppearanceElements = Function[ deploys++; $Failed ]
+            },
+            result = Wolfram`AgentTools`UIResources`Private`cloudDeployNotebook[ $deliveryTestNotebook, "some-id" ];
+            { result, deploys, Wolfram`AgentTools`UIResources`Private`$useCloudDeploy }
+        ]
+    ],
+    { $Failed, 0, True },
+    SameTest -> Equal,
+    TestID   -> "CloudDeployNotebook-NotConnected-NotTried"
+]
+
+VerificationTest[
+    Module[ { deploys = 0, result },
+        Block[
+            {
+                $CloudConnected = True,
+                Wolfram`AgentTools`UIResources`Private`$useCloudDeploy = False,
+                Wolfram`AgentTools`UIResources`Private`cloudDeployTryAppearanceElements = Function[ deploys++; $Failed ]
+            },
+            result = Wolfram`AgentTools`UIResources`Private`cloudDeployNotebook[ $deliveryTestNotebook, "some-id" ];
+            { result, deploys }
+        ]
+    ],
+    { $Failed, 0 },
+    SameTest -> Equal,
+    TestID   -> "CloudDeployNotebook-AfterFailure-NotTried"
+]
+
+(* Constructing the cloud target needs a real cloud session, so the deploying branch is exercised only when
+   connected (with CloudDeploy itself mocked); skipped otherwise. *)
+$cloudDeployNotebookTest = conditionalTest @ TrueQ @ $CloudConnected;
+
+$cloudDeployNotebookTest @ VerificationTest[
+    Module[ { targets = { }, result },
+        Block[
+            {
+                Wolfram`AgentTools`UIResources`Private`$useCloudDeploy = True,
+                Wolfram`AgentTools`UIResources`Private`cloudDeployTryAppearanceElements = Function[
+                    AppendTo[ targets, #2 ];
+                    CloudObject @ $cloudDeployTestURL
+                ]
+            },
+            result = Wolfram`AgentTools`UIResources`Private`cloudDeployNotebook[ $deliveryTestNotebook, "some-id" ];
+            {
+                result,
+                MatchQ[ targets, { CloudObject[ _String? (StringEndsQ[ "/AgentTools/Notebooks/" ~~ HexadecimalCharacter.. ~~ ".nb" ]), ___ ] } ],
+                Wolfram`AgentTools`UIResources`Private`$useCloudDeploy
+            }
+        ]
+    ],
+    { $cloudDeployTestURL, True, True },
+    SameTest -> Equal,
+    TestID   -> "CloudDeployNotebook-Connected-DeploysToHashedTarget"
+]
+
+(* A CloudDeploy failure rules CloudDeploy out for the rest of the session *)
+$cloudDeployNotebookTest @ VerificationTest[
+    Module[ { result },
+        Block[
+            {
+                Wolfram`AgentTools`UIResources`Private`$useCloudDeploy = True,
+                Wolfram`AgentTools`UIResources`Private`cloudDeployTryAppearanceElements = Function[ $Failed ]
+            },
+            result = Wolfram`AgentTools`UIResources`Private`cloudDeployNotebook[ $deliveryTestNotebook, "some-id" ];
+            { result, Wolfram`AgentTools`UIResources`Private`$useCloudDeploy }
+        ]
+    ],
+    { $Failed, False },
+    SameTest -> Equal,
+    TestID   -> "CloudDeployNotebook-Failure-ClearsUseCloudDeploy"
+]
+
+(* A real deployment: the URL is in UUID form, as cloudNotebookUUID expects *)
+$cloudDeployNotebookTest @ VerificationTest[
+    Module[ { url },
+        Block[
+            {
+                Wolfram`AgentTools`Common`$deployCloudNotebooks = True,
+                Wolfram`AgentTools`UIResources`Private`$useCloudDeploy = True
+            },
+            url = Wolfram`AgentTools`Common`deployCloudNotebookForMCPApp[ $deliveryTestNotebook, "some-id" ];
+            {
+                StringQ @ url && StringStartsQ[ url, "https://www.wolframcloud.com/obj/" ],
+                StringMatchQ[ Wolfram`AgentTools`UIResources`Private`cloudNotebookUUID @ url, Wolfram`AgentTools`UIResources`Private`$$notebookUUID ],
+                Wolfram`AgentTools`UIResources`Private`$useCloudDeploy
+            }
+        ]
+    ],
+    { True, True, True },
+    SameTest -> Equal,
+    TestID   -> "CloudDeployNotebook-Connected-RealDeploy"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*Hosting API (network-gated)*)
+(* A real upload to the hosting API. The API answers a notebook-less request with a JSON error, so anything else
+   (the login redirect of an endpoint that is not deployed yet, or no network at all) means it is unavailable and
+   the test is skipped. *)
+notebookHostingAPIAvailableQ[ ] :=
+    Module[ { response },
+        response = Quiet @ URLRead[
+            HTTPRequest[ Wolfram`AgentTools`UIResources`Private`$notebookUploadEndpoint, <| "Method" -> "POST" |> ],
+            TimeConstraint -> 10
+        ];
+        MatchQ[ response, _HTTPResponse ] &&
+            MatchQ[ Quiet @ Developer`ReadRawJSONString @ response[ "Body" ], KeyValuePattern[ "success" -> False ] ]
+    ];
+
+$notebookHostingAPITest = conditionalTest @ TrueQ @ notebookHostingAPIAvailableQ[ ];
+
+$notebookHostingAPITest @ VerificationTest[
+    Module[ { url },
+        Block[
+            {
+                $CloudConnected = False,
+                Wolfram`AgentTools`Common`$deployCloudNotebooks = True
+            },
+            url = Wolfram`AgentTools`Common`deployCloudNotebookForMCPApp[ $deliveryTestNotebook, "some-id" ];
+            {
+                StringQ @ url && StringStartsQ[ url, "https://www.wolframcloud.com/obj/" ],
+                StringMatchQ[ Wolfram`AgentTools`UIResources`Private`cloudNotebookUUID @ url, Wolfram`AgentTools`UIResources`Private`$$notebookUUID ],
+                Wolfram`AgentTools`Common`$deployCloudNotebooks
+            }
+        ]
+    ],
+    { True, True, True },
+    SameTest -> Equal,
+    TestID   -> "DeployCloudNotebookForMCPApp-HostingAPI-RealUpload"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1300,7 +1673,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "MakeNotebookUIResult-CloudURLWrapsResult@@Tests/MCPApps.wlt:1272,1-1304,2"
+    TestID   -> "MakeNotebookUIResult-CloudURLWrapsResult"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1329,7 +1702,7 @@ VerificationTest[
         "https://www.wolframcloud.com/obj/e0f29bea-667b-4780-b36b-59de225e660e"
     },
     SameTest -> MatchQ,
-    TestID   -> "MakeNotebookUIResult-MarkerUUIDRecoverable@@Tests/MCPApps.wlt:1312,1-1333,2"
+    TestID   -> "MakeNotebookUIResult-MarkerUUIDRecoverable"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1343,7 +1716,7 @@ VerificationTest[
     ],
     "https://www.wolframcloud.com/obj/e0f29bea-667b-4780-b36b-59de225e660e?syntaxMethod=editor",
     SameTest -> Equal,
-    TestID   -> "NotebookEmbedURL-AppendsParameter@@Tests/MCPApps.wlt:1340,1-1347,2"
+    TestID   -> "NotebookEmbedURL-AppendsParameter"
 ]
 
 (* A URL that already has a query string gets the parameter appended with & *)
@@ -1351,7 +1724,7 @@ VerificationTest[
     Wolfram`AgentTools`UIResources`Private`notebookEmbedURL[ "https://www.wolframcloud.com/obj/x?a=1" ],
     "https://www.wolframcloud.com/obj/x?a=1&syntaxMethod=editor",
     SameTest -> Equal,
-    TestID   -> "NotebookEmbedURL-AppendsToExistingQuery@@Tests/MCPApps.wlt:1350,1-1355,2"
+    TestID   -> "NotebookEmbedURL-AppendsToExistingQuery"
 ]
 
 (* Inline serialized notebooks are not URLs and pass through unchanged *)
@@ -1359,7 +1732,7 @@ VerificationTest[
     Wolfram`AgentTools`UIResources`Private`notebookEmbedURL[ "Notebook[{Cell[\"1 + 1\", \"Input\"]}]" ],
     "Notebook[{Cell[\"1 + 1\", \"Input\"]}]",
     SameTest -> Equal,
-    TestID   -> "NotebookEmbedURL-InlinePassthrough@@Tests/MCPApps.wlt:1358,1-1363,2"
+    TestID   -> "NotebookEmbedURL-InlinePassthrough"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1371,7 +1744,7 @@ VerificationTest[
     ],
     "e0f29bea-667b-4780-b36b-59de225e660e",
     SameTest -> MatchQ,
-    TestID   -> "CloudNotebookUUID-ExtractsUUID@@Tests/MCPApps.wlt:1368,1-1375,2"
+    TestID   -> "CloudNotebookUUID-ExtractsUUID"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1384,7 +1757,7 @@ VerificationTest[
     ],
     $Failed,
     SameTest -> MatchQ,
-    TestID   -> "MakeNotebookUIResult-DeployFailed@@Tests/MCPApps.wlt:1380,1-1388,2"
+    TestID   -> "MakeNotebookUIResult-DeployFailed"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1406,7 +1779,7 @@ VerificationTest[
         "Notebook[{Cell[\"1 + 1\", \"Input\"]}]"
     },
     SameTest -> MatchQ,
-    TestID   -> "MakeNotebookUIResult-InlineNoMarker@@Tests/MCPApps.wlt:1395,1-1410,2"
+    TestID   -> "MakeNotebookUIResult-InlineNoMarker"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1422,7 +1795,7 @@ VerificationTest[
     ],
     _DynamicModuleBox,
     SameTest -> MatchQ,
-    TestID   -> "DelayedDisplay-InlineWrapsGraphics@@Tests/MCPApps.wlt:1419,1-1426,2"
+    TestID   -> "DelayedDisplay-InlineWrapsGraphics"
 ]
 
 VerificationTest[
@@ -1431,7 +1804,7 @@ VerificationTest[
     ],
     _DynamicModuleBox,
     SameTest -> MatchQ,
-    TestID   -> "DelayedDisplay-InlineWrapsGraphics3D@@Tests/MCPApps.wlt:1428,1-1435,2"
+    TestID   -> "DelayedDisplay-InlineWrapsGraphics3D"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1443,7 +1816,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "DelayedDisplay-InlineSerializesGraphics@@Tests/MCPApps.wlt:1440,1-1447,2"
+    TestID   -> "DelayedDisplay-InlineSerializesGraphics"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1455,7 +1828,7 @@ VerificationTest[
     ],
     RowBox @ { "1", "+", "1" },
     SameTest -> MatchQ,
-    TestID   -> "DelayedDisplay-InlineGraphicsFreeUnchanged@@Tests/MCPApps.wlt:1452,1-1459,2"
+    TestID   -> "DelayedDisplay-InlineGraphicsFreeUnchanged"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1469,7 +1842,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "DelayedDisplay-NonInlineNoOp@@Tests/MCPApps.wlt:1464,1-1473,2"
+    TestID   -> "DelayedDisplay-NonInlineNoOp"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1492,7 +1865,7 @@ VerificationTest[
     ] ],
     True,
     SameTest -> Equal,
-    TestID   -> "EvaluatorViewer-EvalCSPFallbackPresent@@Tests/MCPApps.wlt:1487,1-1496,2"
+    TestID   -> "EvaluatorViewer-EvalCSPFallbackPresent"
 ]
 
 VerificationTest[
@@ -1503,7 +1876,7 @@ VerificationTest[
     ] ],
     True,
     SameTest -> Equal,
-    TestID   -> "WolframAlphaViewer-EvalCSPFallbackPresent@@Tests/MCPApps.wlt:1498,1-1507,2"
+    TestID   -> "WolframAlphaViewer-EvalCSPFallbackPresent"
 ]
 
 VerificationTest[
@@ -1514,7 +1887,7 @@ VerificationTest[
     ] ],
     True,
     SameTest -> Equal,
-    TestID   -> "NotebookViewer-EvalCSPFallbackPresent@@Tests/MCPApps.wlt:1509,1-1518,2"
+    TestID   -> "NotebookViewer-EvalCSPFallbackPresent"
 ]
 
 (* The eval-blocked iframe fallback can't be auto-sized, so each viewer must let the user
@@ -1533,7 +1906,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "NotebookViewers-IframeFallbackResizable@@Tests/MCPApps.wlt:1523,1-1537,2"
+    TestID   -> "NotebookViewers-IframeFallbackResizable"
 ]
 
 (* The resize drag's move/end listeners live on window, so each viewer must scope them to the
@@ -1552,7 +1925,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "NotebookViewers-ResizeDragScopedToPointer@@Tests/MCPApps.wlt:1542,1-1556,2"
+    TestID   -> "NotebookViewers-ResizeDragScopedToPointer"
 ]
 
 (* The embedder path must remain for hosts whose CSP does permit eval (fit-to-content sizing),
@@ -1570,7 +1943,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "NotebookViewers-EmbedderPathRetained@@Tests/MCPApps.wlt:1560,1-1574,2"
+    TestID   -> "NotebookViewers-EmbedderPathRetained"
 ]
 
 (* Under strict CSP the fallback frames the notebook URL directly, so each viewer must
@@ -1590,7 +1963,7 @@ VerificationTest[
     ],
     True,
     SameTest -> Equal,
-    TestID   -> "NotebookViewers-IframeFallbackCloudAllowlist@@Tests/MCPApps.wlt:1579,1-1594,2"
+    TestID   -> "NotebookViewers-IframeFallbackCloudAllowlist"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

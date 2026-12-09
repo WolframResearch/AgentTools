@@ -5,14 +5,14 @@ VerificationTest[
     Needs[ "Wolfram`AgentToolsTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/EvaluatorSessions.wlt:4,1-9,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`AgentTools`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/EvaluatorSessions.wlt:11,1-16,2"
+    TestID   -> "LoadContext"
 ]
 
 (* Helper to extract text from tool results (handles both string and structured content) *)
@@ -35,7 +35,7 @@ VerificationTest[
         "MaxSessionAge"   -> _Quantity
     },
     SameTest -> MatchQ,
-    TestID   -> "DefaultToolOptions-SessionLimits@@Tests/EvaluatorSessions.wlt:30,1-39,2"
+    TestID   -> "DefaultToolOptions-SessionLimits"
 ]
 
 VerificationTest[
@@ -47,7 +47,7 @@ VerificationTest[
     ],
     { 100, Quantity },
     SameTest -> MatchQ,
-    TestID   -> "ToolOptionValue-SessionLimitDefaults@@Tests/EvaluatorSessions.wlt:41,1-51,2"
+    TestID   -> "ToolOptionValue-SessionLimitDefaults"
 ]
 
 VerificationTest[
@@ -56,7 +56,7 @@ VerificationTest[
         "session"
     ],
     True,
-    TestID -> "Schema-HasSessionParameter@@Tests/EvaluatorSessions.wlt:53,1-60,2"
+    TestID -> "Schema-HasSessionParameter"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -65,25 +65,25 @@ VerificationTest[
 VerificationTest[
     StringMatchQ[ Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`createSessionID[ ], LetterCharacter ~~ WordCharacter.. ],
     True,
-    TestID -> "CreateSessionID-ValidContextComponent@@Tests/EvaluatorSessions.wlt:65,1-69,2"
+    TestID -> "CreateSessionID-ValidContextComponent"
 ]
 
 VerificationTest[
     StringLength @ Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`createSessionID[ ],
     8,
-    TestID -> "CreateSessionID-Length@@Tests/EvaluatorSessions.wlt:71,1-75,2"
+    TestID -> "CreateSessionID-Length"
 ]
 
 VerificationTest[
     Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`validSessionIDQ /@ { "Abc123", "x", "Z9z9z9z9" },
     { True, True, True },
-    TestID -> "ValidSessionIDQ-Accepts@@Tests/EvaluatorSessions.wlt:77,1-81,2"
+    TestID -> "ValidSessionIDQ-Accepts"
 ]
 
 VerificationTest[
     Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`validSessionIDQ /@ { "1abc", "a b", "a`b", "", "has-dash", 123, StringJoin @ ConstantArray[ "a", 65 ] },
     { False, False, False, False, False, False, False },
-    TestID -> "ValidSessionIDQ-Rejects@@Tests/EvaluatorSessions.wlt:83,1-87,2"
+    TestID -> "ValidSessionIDQ-Rejects"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -92,13 +92,13 @@ VerificationTest[
 VerificationTest[
     StringEndsQ[ First @ Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`sessionsPath[ ], "Sessions" ],
     True,
-    TestID -> "SessionsPath-EndsWithSessions@@Tests/EvaluatorSessions.wlt:92,1-96,2"
+    TestID -> "SessionsPath-EndsWithSessions"
 ]
 
 VerificationTest[
     StringEndsQ[ First @ Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`sessionFile[ "Abc123" ], "Sessions/Abc123.mx" ],
     True,
-    TestID -> "SessionFile-Path@@Tests/EvaluatorSessions.wlt:98,1-102,2"
+    TestID -> "SessionFile-Path"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -107,13 +107,13 @@ VerificationTest[
 VerificationTest[
     Head @ Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`toAgeCutoff[ Quantity[ 1, "Months" ] ],
     DateObject,
-    TestID -> "ToAgeCutoff-Quantity@@Tests/EvaluatorSessions.wlt:107,1-111,2"
+    TestID -> "ToAgeCutoff-Quantity"
 ]
 
 VerificationTest[
     Head @ Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`toAgeCutoff[ 2592000 ],
     DateObject,
-    TestID -> "ToAgeCutoff-Number@@Tests/EvaluatorSessions.wlt:113,1-117,2"
+    TestID -> "ToAgeCutoff-Number"
 ]
 
 VerificationTest[
@@ -123,7 +123,7 @@ VerificationTest[
         Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`toAgeCutoff[ True ]
     },
     { None, None, None },
-    TestID -> "ToAgeCutoff-DisabledAndCatchAll@@Tests/EvaluatorSessions.wlt:119,1-127,2"
+    TestID -> "ToAgeCutoff-DisabledAndCatchAll"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -132,13 +132,13 @@ VerificationTest[
 VerificationTest[
     Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`sessionsOverByteBudget[ { }, 100 ],
     { },
-    TestID -> "SessionsOverByteBudget-Empty@@Tests/EvaluatorSessions.wlt:132,1-136,2"
+    TestID -> "SessionsOverByteBudget-Empty"
 ]
 
 VerificationTest[
     Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`sessionsOverByteBudget[ { "a", "b" }, "not an integer" ],
     { },
-    TestID -> "SessionsOverByteBudget-NonIntegerBudgetDisabled@@Tests/EvaluatorSessions.wlt:138,1-142,2"
+    TestID -> "SessionsOverByteBudget-NonIntegerBudgetDisabled"
 ]
 
 VerificationTest[
@@ -158,7 +158,7 @@ VerificationTest[
         result
     ],
     2,
-    TestID -> "SessionsOverByteBudget-DropsOldest@@Tests/EvaluatorSessions.wlt:144,1-162,2"
+    TestID -> "SessionsOverByteBudget-DropsOldest"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -182,7 +182,7 @@ VerificationTest[
         result
     ],
     3,
-    TestID -> "CleanupSessions-CountLimitKeepsNewest@@Tests/EvaluatorSessions.wlt:167,1-186,2"
+    TestID -> "CleanupSessions-CountLimitKeepsNewest"
 ]
 
 VerificationTest[
@@ -205,7 +205,7 @@ VerificationTest[
     ],
     { "keep2" },
     SameTest -> MatchQ,
-    TestID   -> "CleanupSessions-CurrentSessionSurvives@@Tests/EvaluatorSessions.wlt:188,1-209,2"
+    TestID   -> "CleanupSessions-CurrentSessionSurvives"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -216,7 +216,7 @@ VerificationTest[
         StringContainsQ[ Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`sessionInfoText[ "Abc123" ], "session=\"Abc123\"" ]
     ],
     True,
-    TestID -> "SessionInfoText-ContainsId@@Tests/EvaluatorSessions.wlt:214,1-220,2"
+    TestID -> "SessionInfoText-ContainsId"
 ]
 
 VerificationTest[
@@ -224,7 +224,7 @@ VerificationTest[
         StringContainsQ[ Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`sessionInfoText[ "Abc123" ], "No saved state" ]
     ],
     True,
-    TestID -> "SessionInfoText-ReusedNotice@@Tests/EvaluatorSessions.wlt:222,1-228,2"
+    TestID -> "SessionInfoText-ReusedNotice"
 ]
 
 VerificationTest[
@@ -232,7 +232,7 @@ VerificationTest[
         StringContainsQ[ Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`sessionInfoText[ "Abc123" ], "No saved state" ]
     ],
     False,
-    TestID -> "SessionInfoText-NewHasNoReuseNotice@@Tests/EvaluatorSessions.wlt:230,1-236,2"
+    TestID -> "SessionInfoText-NewHasNoReuseNotice"
 ]
 
 VerificationTest[
@@ -246,7 +246,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "SessionInfoText-ResumedNewKernelNotice@@Tests/EvaluatorSessions.wlt:238,1-250,2"
+    TestID   -> "SessionInfoText-ResumedNewKernelNotice"
 ]
 
 VerificationTest[
@@ -254,7 +254,7 @@ VerificationTest[
         StringContainsQ[ Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`sessionInfoText[ "Abc123" ], "kernel process" ]
     ],
     False,
-    TestID -> "SessionInfoText-SameKernelResumeHasNoKernelNotice@@Tests/EvaluatorSessions.wlt:252,1-258,2"
+    TestID -> "SessionInfoText-SameKernelResumeHasNoKernelNotice"
 ]
 
 VerificationTest[
@@ -271,7 +271,7 @@ VerificationTest[
         }
     ],
     SameTest -> MatchQ,
-    TestID   -> "AppendSessionInfo-AppendsToContent@@Tests/EvaluatorSessions.wlt:260,1-275,2"
+    TestID   -> "AppendSessionInfo-AppendsToContent"
 ]
 
 VerificationTest[
@@ -285,7 +285,7 @@ VerificationTest[
         ]
     ],
     True,
-    TestID -> "AppendSessionInfo-PreservesMeta@@Tests/EvaluatorSessions.wlt:277,1-289,2"
+    TestID -> "AppendSessionInfo-PreservesMeta"
 ]
 
 VerificationTest[
@@ -296,7 +296,7 @@ VerificationTest[
         ]
     ],
     True,
-    TestID -> "AppendSessionInfo-String@@Tests/EvaluatorSessions.wlt:291,1-300,2"
+    TestID -> "AppendSessionInfo-String"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -309,13 +309,13 @@ VerificationTest[
         Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`syncEvalKernelLine[ 5 ]
     ],
     Null,
-    TestID -> "SyncEvalKernelLine-NoOpForInProcess@@Tests/EvaluatorSessions.wlt:307,1-313,2"
+    TestID -> "SyncEvalKernelLine-NoOpForInProcess"
 ]
 
 VerificationTest[
     Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`syncEvalKernelLineSafe[ "not an integer" ],
     Null,
-    TestID -> "SyncEvalKernelLineSafe-IgnoresNonInteger@@Tests/EvaluatorSessions.wlt:315,1-319,2"
+    TestID -> "SyncEvalKernelLineSafe-IgnoresNonInteger"
 ]
 
 (* Chatbook 2.7.28+ applies the "Line" option in the "Local" eval kernel itself, so there is nothing to sync. *)
@@ -324,7 +324,7 @@ VerificationTest[
         Block[
             {
                 Wolfram`AgentTools`Common`$toolOptions = <| "WolframLanguageEvaluator" -> <| "Method" -> "Local" |> |>,
-                Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`evaluateInLocalKernel0 =
+                Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`evaluateInLocalKernel =
                     Function[ Null, synced = True, HoldAllComplete ]
             },
             {
@@ -341,7 +341,7 @@ VerificationTest[
     ],
     { False, True },
     SameTest -> MatchQ,
-    TestID   -> "SyncEvalKernelLine-NoOpWithChatbookLineProperty@@Tests/EvaluatorSessions.wlt:322,1-345,2"
+    TestID   -> "SyncEvalKernelLine-NoOpWithChatbookLineProperty"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -355,13 +355,13 @@ VerificationTest[
         { "2.7.27", "2.7.28", "2.7.29", "2.8.0", "3.0.0", $Failed, None },
     { False, True, True, True, True, False, False },
     SameTest -> MatchQ,
-    TestID   -> "ChatbookLinePropertyQ-VersionGate@@Tests/EvaluatorSessions.wlt:353,1-359,2"
+    TestID   -> "ChatbookLinePropertyQ-VersionGate"
 ]
 
 VerificationTest[
     BooleanQ @ Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`chatbookLinePropertyQ[ ],
     True,
-    TestID -> "ChatbookLinePropertyQ-LoadedChatbook@@Tests/EvaluatorSessions.wlt:361,1-365,2"
+    TestID -> "ChatbookLinePropertyQ-LoadedChatbook"
 ]
 
 (* The session's line counter numbers the first input and continues at the line number Chatbook reports, which
@@ -386,7 +386,7 @@ VerificationTest[
     ],
     { "Out[7]= 2\n\nOut[8]= 4", 9, { { { "String", "Line" }, 7 } } },
     SameTest -> MatchQ,
-    TestID   -> "ChatbookToolEvaluate-ContinuesAtReportedLine@@Tests/EvaluatorSessions.wlt:369,1-390,2"
+    TestID   -> "ChatbookToolEvaluate-ContinuesAtReportedLine"
 ]
 
 VerificationTest[
@@ -413,7 +413,7 @@ VerificationTest[
         { { "String", "Result", "Line" } }
     },
     SameTest -> MatchQ,
-    TestID   -> "ChatbookToolEvaluate-ContinuesAtReportedLine-PropertyList@@Tests/EvaluatorSessions.wlt:392,1-417,2"
+    TestID   -> "ChatbookToolEvaluate-ContinuesAtReportedLine-PropertyList"
 ]
 
 (* Without a reported line number (e.g. the eval kernel quit, or the evaluation failed), the counter advances by
@@ -437,7 +437,7 @@ VerificationTest[
     ],
     { "General::quit", 8, Failure[ "Test", <| |> ], 9 },
     SameTest -> MatchQ,
-    TestID   -> "ChatbookToolEvaluate-NoReportedLine@@Tests/EvaluatorSessions.wlt:421,1-441,2"
+    TestID   -> "ChatbookToolEvaluate-NoReportedLine"
 ]
 
 (* Older Chatbook versions don't support the "Line" property, so it isn't requested. *)
@@ -458,35 +458,141 @@ VerificationTest[
     ],
     { "Out[7]= 4", 8, { "String" } },
     SameTest -> MatchQ,
-    TestID   -> "ChatbookToolEvaluate-WithoutLineProperty@@Tests/EvaluatorSessions.wlt:444,1-462,2"
+    TestID   -> "ChatbookToolEvaluate-WithoutLineProperty"
 ]
 
 (* Session bookkeeping in the "Local" eval kernel must not use up a line number: with Chatbook 2.7.28+ it is
    evaluated with "Line" -> None, which also keeps it out of the In/Out history, and before that the line number
    was rolled back afterward. *)
 VerificationTest[
+    Block[
+        {
+            Wolfram`AgentTools`Common`$toolOptions = <| |>,
+            Wolfram`Chatbook`WolframLanguageToolEvaluate = List
+        },
+        {
+            Block[ { Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`chatbookLinePropertyQ = True & },
+                Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`localKernelEvaluate[ 1 + 1 ]
+            ],
+            Block[ { Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`chatbookLinePropertyQ = False & },
+                Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`localKernelEvaluate[ 1 + 1 ]
+            ]
+        }
+    ],
     {
-        Block[
-            {
-                Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`chatbookLinePropertyQ = True &,
-                Wolfram`Chatbook`WolframLanguageToolEvaluate = HoldComplete
-            },
-            Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`localKernelEvaluate[ 1 + 1 ]
-        ],
-        Block[
-            {
-                Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`chatbookLinePropertyQ = False &,
-                Wolfram`Chatbook`WolframLanguageToolEvaluate = HoldComplete
-            },
-            Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`localKernelEvaluate[ 1 + 1 ]
-        ]
-    },
-    {
-        HoldComplete[ HoldComplete[ 1 + 1 ], "Result", "Line" -> None, "Method" -> "Local" ],
-        HoldComplete[ HoldComplete[ WithCleanup[ 1 + 1, $Line-- ] ], "Result", "Method" -> "Local" ]
+        {
+            HoldComplete[ 1 + 1 ],
+            "Result",
+            "IncludeDefinitions"  -> False,
+            "Line"                -> None,
+            "Method"              -> "Local",
+            "AllowedExecutePaths" -> Automatic,
+            "AllowedReadPaths"    -> Automatic,
+            "AllowedWritePaths"   -> Automatic
+        },
+        {
+            HoldComplete[ WithCleanup[ 1 + 1, $Line-- ] ],
+            "Result",
+            "IncludeDefinitions"  -> False,
+            "Method"              -> "Local",
+            "AllowedExecutePaths" -> Automatic,
+            "AllowedReadPaths"    -> Automatic,
+            "AllowedWritePaths"   -> Automatic
+        }
     },
     SameTest -> SameQ,
-    TestID   -> "LocalKernelEvaluate-DoesNotUseLineNumber@@Tests/EvaluatorSessions.wlt:467,1-490,2"
+    TestID   -> "LocalKernelEvaluate-DoesNotUseLineNumber"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Sandbox Permissions*)
+VerificationTest[
+    KeyTake[
+        Wolfram`AgentTools`Common`$defaultToolOptions[ "WolframLanguageEvaluator" ],
+        { "AllowedReadPaths", "AllowedWritePaths", "AllowedExecutePaths" }
+    ],
+    <| "AllowedReadPaths" -> Automatic, "AllowedWritePaths" -> Automatic, "AllowedExecutePaths" -> Automatic |>,
+    SameTest -> SameQ,
+    TestID   -> "DefaultToolOptions-SandboxPermissions"
+]
+
+(* Chatbook only applies the permissions when it starts the "Local" sandbox kernel, which is usually started by
+   session bookkeeping before any user code runs, so the bookkeeping calls must pass them too. None of the calls
+   send definitions from this kernel to the evaluator kernel. *)
+VerificationTest[
+    Module[ { calls = { } },
+        Block[
+            {
+                Wolfram`AgentTools`Common`$toolOptions = <|
+                    "WolframLanguageEvaluator" -> <|
+                        "AllowedReadPaths"    -> { Automatic, "C:/project" },
+                        "AllowedWritePaths"   -> None,
+                        "AllowedExecutePaths" -> All
+                    |>
+                |>,
+                Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`$line = 1,
+                Wolfram`Chatbook`WolframLanguageToolEvaluate = Function[
+                    AppendTo[
+                        calls,
+                        Lookup[
+                            { ##3 },
+                            { "AllowedReadPaths", "AllowedWritePaths", "AllowedExecutePaths", "IncludeDefinitions" }
+                        ]
+                    ];
+                    <| "String" -> "Out[1]= 2", "Line" -> 2 |>
+                ]
+            },
+            Block[ { Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`chatbookLinePropertyQ = True & },
+                Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`chatbookToolEvaluate[ "1+1", "String", 10 ];
+                Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`localKernelEvaluate[ 1 + 1 ]
+            ];
+            Block[ { Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`chatbookLinePropertyQ = False & },
+                Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`chatbookToolEvaluate[ "1+1", "String", 10 ];
+                Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`localKernelEvaluate[ 1 + 1 ]
+            ];
+            calls
+        ]
+    ],
+    ConstantArray[ { { Automatic, "C:/project" }, None, All, False }, 4 ],
+    SameTest -> SameQ,
+    TestID   -> "ChatbookOptions-PassedToEveryChatbookCall"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Memory Constraint*)
+VerificationTest[
+    Block[ { Wolfram`AgentTools`Common`$toolOptions = <| |> },
+        Wolfram`AgentTools`Common`toolOptionValue[ "WolframLanguageEvaluator", "MemoryConstraint" ]
+    ],
+    Automatic,
+    TestID -> "ToolOptionValue-MemoryConstraintDefault"
+]
+
+(* The option is only passed for the user's code, not for session bookkeeping: *)
+VerificationTest[
+    Module[ { calls = { } },
+        Block[
+            {
+                Wolfram`AgentTools`Common`$toolOptions = <|
+                    "WolframLanguageEvaluator" -> <| "MemoryConstraint" -> 1000000 |>
+                |>,
+                Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`$line = 1,
+                Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`chatbookLinePropertyQ = True &,
+                Wolfram`Chatbook`WolframLanguageToolEvaluate = Function[
+                    AppendTo[ calls, Lookup[ { ##3 }, "MemoryConstraint", None ] ];
+                    <| "String" -> "Out[1]= 2", "Line" -> 2 |>
+                ]
+            },
+            Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`chatbookToolEvaluate[ "1+1", "String", 10 ];
+            Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`localKernelEvaluate[ 1 + 1 ];
+            calls
+        ]
+    ],
+    { 1000000, None },
+    SameTest -> SameQ,
+    TestID   -> "MemoryConstraint-PassedOnlyForUserCode"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -515,7 +621,7 @@ VerificationTest[
     ],
     { Null, "Sessions`UnitCtxA`", True },
     SameTest -> MatchQ,
-    TestID   -> "EnterSessionContextInKernel-RestoresSavedContextState@@Tests/EvaluatorSessions.wlt:497,1-519,2"
+    TestID   -> "EnterSessionContextInKernel-RestoresSavedContextState"
 ]
 
 (* Missing or foreign kernel-side state (e.g. the eval kernel restarted between calls) is reported as
@@ -539,7 +645,7 @@ VerificationTest[
     },
     { $Failed, $Failed },
     SameTest -> MatchQ,
-    TestID   -> "EnterSessionContextInKernel-FailsOnMissingOrForeignState@@Tests/EvaluatorSessions.wlt:523,1-543,2"
+    TestID   -> "EnterSessionContextInKernel-FailsOnMissingOrForeignState"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -558,7 +664,7 @@ VerificationTest[
     ],
     _Association? (#[ "SessionID" ] === "FbWriteSess" && #[ "$line" ] === 7 &),
     SameTest -> MatchQ,
-    TestID   -> "SaveSessionInKernel-ReturnsInfoWhenWriteFails@@Tests/EvaluatorSessions.wlt:551,1-562,2"
+    TestID   -> "SaveSessionInKernel-ReturnsInfoWhenWriteFails"
 ]
 
 (* A fallback-written file (info only, no session-context definitions) must round-trip through
@@ -591,7 +697,7 @@ VerificationTest[
     ],
     { 5, False },
     SameTest -> MatchQ,
-    TestID   -> "WriteSessionInfoFile-ResumeRoundTrip@@Tests/EvaluatorSessions.wlt:566,1-595,2"
+    TestID   -> "WriteSessionInfoFile-ResumeRoundTrip"
 ]
 
 (* A failed fallback write must report False without emitting messages and must not leave orphaned
@@ -613,7 +719,7 @@ VerificationTest[
     ],
     { False, { } },
     SameTest -> MatchQ,
-    TestID   -> "WriteSessionInfoFile-FailureReportsFalseAndCleansUp@@Tests/EvaluatorSessions.wlt:601,1-617,2"
+    TestID   -> "WriteSessionInfoFile-FailureReportsFalseAndCleansUp"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -630,13 +736,13 @@ VerificationTest[
         { "2.7.10", "2.7.11", "2.7.12", "2.8.0", "3.0.0", $Failed, None },
     { False, True, True, True, True, False, False },
     SameTest -> MatchQ,
-    TestID   -> "CloudSessionMXAvailableQ-VersionGate@@Tests/EvaluatorSessions.wlt:628,1-634,2"
+    TestID   -> "CloudSessionMXAvailableQ-VersionGate"
 ]
 
 VerificationTest[
     BooleanQ @ Wolfram`AgentTools`Tools`WolframLanguageEvaluator`Private`cloudSessionMXAvailableQ[ ],
     True,
-    TestID -> "CloudSessionMXAvailableQ-LoadedChatbook@@Tests/EvaluatorSessions.wlt:636,1-640,2"
+    TestID -> "CloudSessionMXAvailableQ-LoadedChatbook"
 ]
 
 VerificationTest[
@@ -650,7 +756,7 @@ VerificationTest[
     },
     { False, True },
     SameTest -> MatchQ,
-    TestID   -> "CloudSessionQ-FollowsMethodOption@@Tests/EvaluatorSessions.wlt:642,1-654,2"
+    TestID   -> "CloudSessionQ-FollowsMethodOption"
 ]
 
 (* In-kernel methods isolate each session in its own context; a cloud session parses into Global`,
@@ -666,7 +772,7 @@ VerificationTest[
     },
     { "Sessions`Abc123`", "Global`" },
     SameTest -> MatchQ,
-    TestID   -> "SessionContext-CloudUsesGlobal@@Tests/EvaluatorSessions.wlt:658,1-670,2"
+    TestID   -> "SessionContext-CloudUsesGlobal"
 ]
 
 (* Starting a cloud session parses into Global` and clears the byte array so the evaluator starts empty. *)
@@ -690,7 +796,7 @@ VerificationTest[
     ],
     { 1, "Global`", { "Global`", "System`" }, None, "Global`" },
     SameTest -> MatchQ,
-    TestID   -> "StartSessionInKernel-CloudUsesGlobalAndClearsSessionMX@@Tests/EvaluatorSessions.wlt:673,1-694,2"
+    TestID   -> "StartSessionInKernel-CloudUsesGlobalAndClearsSessionMX"
 ]
 
 (* Saving a cloud session returns info-only state (nothing to dump from this kernel) that carries the
@@ -717,7 +823,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "SaveSessionInKernel-CloudReturnsInfoWithSessionMX@@Tests/EvaluatorSessions.wlt:698,1-721,2"
+    TestID   -> "SaveSessionInKernel-CloudReturnsInfoWithSessionMX"
 ]
 
 (* Without a new enough Chatbook there is no byte array to keep; in-kernel sessions never carry one. *)
@@ -737,7 +843,7 @@ VerificationTest[
     },
     { None, False },
     SameTest -> MatchQ,
-    TestID   -> "MakeSessionInfo-SessionMXOnlyForSupportedCloudSessions@@Tests/EvaluatorSessions.wlt:724,1-741,2"
+    TestID   -> "MakeSessionInfo-SessionMXOnlyForSupportedCloudSessions"
 ]
 
 (* An info-only cloud session file round-trips: resuming restores the byte array for the next cloud
@@ -782,7 +888,7 @@ VerificationTest[
     ],
     { { 4, False }, ByteArray[ { 7, 8, 9 } ], "Global`" },
     SameTest -> MatchQ,
-    TestID   -> "ResumeSessionInKernel-CloudRestoresSessionMXAndGlobalContext@@Tests/EvaluatorSessions.wlt:746,1-786,2"
+    TestID   -> "ResumeSessionInKernel-CloudRestoresSessionMXAndGlobalContext"
 ]
 
 (* Continuing a live cloud session gets its byte array back from the last save's $sessionInfo. *)
@@ -811,7 +917,7 @@ VerificationTest[
     ],
     { Null, ByteArray[ { 1, 1, 2 } ], "Global`" },
     SameTest -> MatchQ,
-    TestID   -> "EnterSessionContextInKernel-CloudRestoresSessionMX@@Tests/EvaluatorSessions.wlt:789,1-815,2"
+    TestID   -> "EnterSessionContextInKernel-CloudRestoresSessionMX"
 ]
 
 (* Before Chatbook 2.7.28 the "Line" option never reaches the cloud evaluator kernel, so the session's line
@@ -830,7 +936,7 @@ VerificationTest[
     ],
     { { 7, 7 }, 8 },
     SameTest -> MatchQ,
-    TestID   -> "ChatbookToolEvaluate-SyncsCloudLineCounterWithSessionLine@@Tests/EvaluatorSessions.wlt:819,1-834,2"
+    TestID   -> "ChatbookToolEvaluate-SyncsCloudLineCounterWithSessionLine"
 ]
 
 (* Cloud sessions remind the AI on every call that the kernel is non-persistent... *)
@@ -847,7 +953,7 @@ VerificationTest[
     ],
     { True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "SessionInfoStatusText-CloudNoticeOnEveryStatus@@Tests/EvaluatorSessions.wlt:837,1-851,2"
+    TestID   -> "SessionInfoStatusText-CloudNoticeOnEveryStatus"
 ]
 
 (* ...replacing (not appending to) the in-kernel "kernel process has changed" wording... *)
@@ -863,7 +969,7 @@ VerificationTest[
     ],
     { False, True },
     SameTest -> MatchQ,
-    TestID   -> "SessionInfoStatusText-CloudReplacesKernelChangedNotice@@Tests/EvaluatorSessions.wlt:854,1-867,2"
+    TestID   -> "SessionInfoStatusText-CloudReplacesKernelChangedNotice"
 ]
 
 (* ...while an unknown ID still gets the "No saved state" notice ahead of the cloud one. *)
@@ -879,7 +985,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "SessionInfoStatusText-CloudReusedKeepsNoSavedStateNotice@@Tests/EvaluatorSessions.wlt:870,1-883,2"
+    TestID   -> "SessionInfoStatusText-CloudReusedKeepsNoSavedStateNotice"
 ]
 
 (* Without a new enough Chatbook the notice says definitions cannot be restored and names the version. *)
@@ -898,7 +1004,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "SessionInfoStatusText-CloudWithoutChatbookSupport@@Tests/EvaluatorSessions.wlt:886,1-902,2"
+    TestID   -> "SessionInfoStatusText-CloudWithoutChatbookSupport"
 ]
 
 (* In-kernel methods are unaffected. *)
@@ -911,7 +1017,7 @@ VerificationTest[
     ],
     { False, False, False, False, False },
     SameTest -> MatchQ,
-    TestID   -> "SessionInfoStatusText-InKernelHasNoCloudNotice@@Tests/EvaluatorSessions.wlt:905,1-915,2"
+    TestID   -> "SessionInfoStatusText-InKernelHasNoCloudNotice"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -939,7 +1045,7 @@ VerificationTest[
         StringContainsQ[ extractToolText @ r3, "42" ]
     ],
     True,
-    TestID -> "Integration-SessionIsolation@@Tests/EvaluatorSessions.wlt:924,1-943,2"
+    TestID -> "Integration-SessionIsolation"
 ]
 
 (* Re-passing the same session ID continues it: definitions persist and line numbers advance. *)
@@ -961,7 +1067,7 @@ VerificationTest[
         StringContainsQ[ text, "6" ] && StringContainsQ[ text, "Out[2]" ]
     ],
     True,
-    TestID -> "Integration-ContinueSamePersistsAndAdvancesLine@@Tests/EvaluatorSessions.wlt:946,1-965,2"
+    TestID -> "Integration-ContinueSamePersistsAndAdvancesLine"
 ]
 
 (* A session resumes from disk after its in-kernel symbols are gone (simulated server restart). *)
@@ -985,7 +1091,7 @@ VerificationTest[
         StringContainsQ[ extractToolText @ r2, "99" ]
     ],
     True,
-    TestID -> "Integration-RestartResumeFromDisk@@Tests/EvaluatorSessions.wlt:968,1-989,2"
+    TestID -> "Integration-RestartResumeFromDisk"
 ]
 
 (* Every result echoes the session ID with resume instructions. *)
@@ -1005,7 +1111,7 @@ VerificationTest[
         StringContainsQ[ extractToolText @ r, "session=\"AppendSession\"" ]
     ],
     True,
-    TestID -> "Integration-AppendsSessionInfo@@Tests/EvaluatorSessions.wlt:992,1-1009,2"
+    TestID -> "Integration-AppendsSessionInfo"
 ]
 
 (* A fresh session's first evaluation is labeled Out[1]. *)
@@ -1025,7 +1131,7 @@ VerificationTest[
         StringContainsQ[ extractToolText @ r, "Out[1]" ]
     ],
     True,
-    TestID -> "Integration-FreshSessionStartsAtLineOne@@Tests/EvaluatorSessions.wlt:1012,1-1029,2"
+    TestID -> "Integration-FreshSessionStartsAtLineOne"
 ]
 
 (* Resuming a session continues its line numbering rather than resetting it: A reaches Out[2], B
@@ -1050,7 +1156,7 @@ VerificationTest[
         StringContainsQ[ extractToolText @ r, "Out[3]" ]
     ],
     True,
-    TestID -> "Integration-ResumeContinuesLineNumbering@@Tests/EvaluatorSessions.wlt:1034,1-1054,2"
+    TestID -> "Integration-ResumeContinuesLineNumbering"
 ]
 
 (* An unknown / expired session ID starts a fresh session reusing that ID and says so. *)
@@ -1070,7 +1176,7 @@ VerificationTest[
         StringContainsQ[ text, "NeverSavedXyz" ] && StringContainsQ[ text, "No saved state" ]
     ],
     True,
-    TestID -> "Integration-UnknownIdReusedFresh@@Tests/EvaluatorSessions.wlt:1057,1-1074,2"
+    TestID -> "Integration-UnknownIdReusedFresh"
 ]
 
 (* Context-path changes made inside a session (e.g. by Get) survive continued calls: the continuing
@@ -1094,7 +1200,7 @@ VerificationTest[
         StringContainsQ[ extractToolText @ r2, "{101, True}" ]
     ],
     True,
-    TestID -> "Integration-ContinuePreservesContextPath@@Tests/EvaluatorSessions.wlt:1079,1-1098,2"
+    TestID -> "Integration-ContinuePreservesContextPath"
 ]
 
 (* Resuming a session saved by a different kernel process restores the saved state and warns that
@@ -1124,7 +1230,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "Integration-ResumeFromPreviousKernelWarns@@Tests/EvaluatorSessions.wlt:1103,1-1128,2"
+    TestID   -> "Integration-ResumeFromPreviousKernelWarns"
 ]
 
 (* Switching back to an earlier session within the same kernel process resumes silently: no
@@ -1149,7 +1255,7 @@ VerificationTest[
     ],
     { True, False },
     SameTest -> MatchQ,
-    TestID   -> "Integration-SameKernelResumeHasNoWarning@@Tests/EvaluatorSessions.wlt:1132,1-1153,2"
+    TestID   -> "Integration-SameKernelResumeHasNoWarning"
 ]
 
 (* If the eval kernel loses its in-memory session state while the session is still current (e.g. the
@@ -1180,7 +1286,7 @@ VerificationTest[
     ],
     { True, True, False },
     SameTest -> MatchQ,
-    TestID   -> "Integration-ContinueFallsBackToFileWhenKernelStateLost@@Tests/EvaluatorSessions.wlt:1158,1-1184,2"
+    TestID   -> "Integration-ContinueFallsBackToFileWhenKernelStateLost"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1242,7 +1348,7 @@ $multipleInputsTest @ VerificationTest[
     ],
     { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Integration-MultipleInputsLineNumbers@@Tests/EvaluatorSessions.wlt:1224,23-1246,2"
+    TestID   -> "Integration-MultipleInputsLineNumbers"
 ]
 
 (* Under the "Local" method the session bookkeeping in the eval kernel also leaves the In/Out history alone. *)
@@ -1264,7 +1370,7 @@ $localMultipleInputsTest @ VerificationTest[
     ],
     { True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Integration-Local-MultipleInputsLineNumbers@@Tests/EvaluatorSessions.wlt:1249,28-1268,2"
+    TestID   -> "Integration-Local-MultipleInputsLineNumbers"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1307,7 +1413,7 @@ $cloudSessionTest @ VerificationTest[
     ],
     { True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Integration-CloudSessionDefinitionsSurviveRestart@@Tests/EvaluatorSessions.wlt:1282,21-1311,2"
+    TestID   -> "Integration-CloudSessionDefinitionsSurviveRestart"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

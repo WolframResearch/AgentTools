@@ -10,7 +10,7 @@ AgentTools is a Wolfram Language package for integrating with AI agents and larg
 
 Always use the WolframLanguageContext tool when working with Wolfram Language code to ensure that you are aware of the latest documentation and other Wolfram resources.
 
-When you make changes to paclet source code, you should also write and run tests for the changes you made using the TestReport tool and check the updated files (including test files) with the CodeInspector tool.
+When you make nontrivial changes to paclet source code, you should also write and run tests for the changes you made using the TestReport tool and check the updated files (including test files) with the CodeInspector tool. Avoid writing tautological or low-signal tests.
 
 If you need to debug code in the WolframLanguageEvaluator tool, you'll first need to evaluate:
 
@@ -18,6 +18,8 @@ If you need to debug code in the WolframLanguageEvaluator tool, you'll first nee
 PacletDirectoryLoad[ "path/to/AgentTools" ];
 Get[ "Wolfram`AgentTools`" ]
 ```
+
+Don't end the directory with a path separator (`"path/to/AgentTools/"`, or the result of `DirectoryName[ file, 2 ]`). Because of a PacletManager bug, `PacletDirectoryLoad` then saves the checkout's loading data (for AgentTools, its symbol declarations) in the paclet manager's startup data, and every new kernel of that Wolfram version keeps it until `PacletDataRebuild[ ]` is evaluated in a new kernel. Use `FileNameDrop[ file, -2 ]` to get the repository directory from a file in it.
 
 Note: This is not necessary for the TestReport tool, since the tests load the paclet automatically.
 
@@ -57,16 +59,16 @@ See [building.md](docs/building.md) for detailed instructions.
   - `PacletExtension.wl`: Paclet discovery, name resolution, and definition loading for the [paclet extension](docs/paclet-extensions.md) system, including multiple `"AgentTools"` entries per paclet, implicit bundles, and `"AgentSkills"`
   - `PreferencesContent.wl`: Implementation of `CreatePreferencesContent`, which builds the toolset configuration UI for the system preferences dialog (see [preferences-content.md](docs/preferences-content.md))
   - `Server/`: MCP server implementation, split by transport so the local (stdio), cloud (HTTP) and socket (HTTP) servers share a common core
-    - `Server.wl`: Aggregator that declares the server-session state shared across the subcontexts, defines the exported `$MCPEvaluationEnvironment`/`$MCPTransport` host descriptors (bound per session/request by each transport) and the exported `$StandaloneMCPServer`/`$StandaloneMCPServerInformation` descriptors of the standalone MCP server product (a kernel that only runs the MCP server; set only by the standalone application, `False`/`<| |>` everywhere else), and loads the children below
-    - `Shared.wl`: Transport-agnostic core — method dispatch (`handleMethod`), tool/prompt resolution, tool evaluation and result formatting, capability negotiation (`initResponse`), server-state build (`initializeServerState`), environment-specific tool overrides (`applyToolOverrides`, driven by the `"Overrides"` tool property), and logging helpers
+    - `Server.wl`: Aggregator that declares the server-session state shared across the subcontexts, defines the exported `$MCPEvaluationEnvironment`/`$MCPTransport` host descriptors (bound per session/request by each transport) and the exported `$StandaloneMCPServer`/`$StandaloneMCPServerInformation` descriptors of the standalone MCP server product (a kernel that only runs the MCP server; set only by the standalone application, `False`/`<| |>` everywhere else; the license keys of `$StandaloneMCPServerInformation` are reported and enforced via `Kernel/Tools/LicenseStatus.wl`, see [Standalone License spec](Specs/StandaloneLicense.md)), and loads the children below
+    - `Shared.wl`: Transport-agnostic core — [dual-era request handling](docs/protocol-versions.md) (`handleRequest`, the entry point of every transport: legacy messages go to `handleMethod` unchanged, while modern 2026-07-28 requests are validated (`modernRequestQ`/`modernRequestError`), evaluated with per-request client state (`withModernClient`), and completed with `resultType`, server info, and caching hints (`completeModernResponse`); plus `server/discover` (`discoverResult`) and the protocol version lists `$modernProtocolVersions`/`$legacyProtocolVersions`), method dispatch (`handleMethod`), tool/prompt resolution, tool evaluation and result formatting, legacy capability and version negotiation (`initResponse`, `negotiateProtocolVersion`), server-state build (`initializeServerState`), environment-specific tool overrides (`applyToolOverrides`, driven by the `"Overrides"` tool property), the standalone license hooks (`withLicenseTool`, `withLicenseInstructions`, `evaluateTool`'s expiration/warning handling, and `handlePromptGet`'s expiration check), and logging helpers
     - `Local.wl`: Local stdio transport — `StartMCPServer`, the read loop (`processRequest`), tool warmup, and stdout-protecting output suppression (`superQuiet`); calls the usage-data hooks (`initializeUsageData`, `recordUsageData`)
     - `UsageData.wl`: [Usage data](docs/usage-data.md) for local servers — per-session state (`$mcpSessionID`, `$mcpClientInformation`, `$usageEvents`), the product identity information included in every payload (`$productIdentityInfo`: the same license/machine/product data the paclet manager sends to the paclet server, which is why the data is not anonymous), the standalone MCP server descriptors included alongside it, the enabling logic (`SUBMIT_USAGE_DATA` environment variable, otherwise the servers' `"EnableUsageData"` property combined with the global opt-out from `GlobalSettings.wxf` via `getGlobalUsageDataSetting`/`setGlobalUsageDataSetting`, which the preferences checkbox reads and writes), the session file under `$rootPath/UsageData`, the hourly keep-alive task, and the locked submission of finished sessions to the usage endpoint
-    - `HTTP.wl`: Streamable HTTP helpers shared by the cloud and socket transports — request accessors (`requestMethod`, `requestHeaders`, `parseRequestBody`, `requestBodyJSON`), `Accept` negotiation (`responseContentType`, `acceptsEventStreamQ`), the `MCP-Protocol-Version` check, JSON-RPC message classification (`jsonRPCMessageType`), and `makeResponseString` (JSON or SSE)
-    - `Cloud.wl`: Cloud HTTP transport — `RunCloudMCPServer` (stateless Streamable HTTP handler), `CloudDeployMCPServer`, the full-directory-bundle deploy implementation (`cloudDeployDirectory`) behind both the `CloudDeploy` UpValue on `MCPServerObject` (the UpValue itself is defined in `MCPServerObject.wl`) and the exported `CloudDeployMCPServerBundle` that deploys `/mcp`, the landing page, `/api/info`, and the forced-`Private` admin page/API, the self-describing session-ID capability codec, server-embedding deploy helpers (including the cloud-paclet detection — `$cloudSupportPacletVersion`/`cloudAgentToolsAvailableQ` — that swaps the heavy definition-bundling payloads for light paclet-loading ones when the connected cloud account has a new-enough Wolfram/AgentTools installed), the landing-page `/api/info` metadata generator, and the owner-only `/api/admin` key-management handler (`runCloudAdminAPI`: list/create/revoke `PermissionsKey`s) (see [Cloud Deployment spec](Specs/CloudDeployment.md))
+    - `HTTP.wl`: Streamable HTTP helpers shared by the cloud and socket transports — request accessors (`requestMethod`, `requestHeaders`, `parseRequestBody`, `requestBodyJSON`), `Accept` negotiation (`responseContentType`, `acceptsEventStreamQ`), the `MCP-Protocol-Version` check, the validation of modern requests' standard headers `MCP-Protocol-Version`/`Mcp-Method`/`Mcp-Name` (`modernHTTPRequestQ`/`modernHTTPRequestError`), JSON-RPC message classification (`jsonRPCMessageType`), the modern `404` for unimplemented methods (`responseStatus`), and `makeResponseString` (JSON or SSE)
+    - `Cloud.wl`: Cloud HTTP transport — `RunCloudMCPServer` (stateless Streamable HTTP handler), `CloudDeployMCPServer`, the full-directory-bundle deploy implementation (`cloudDeployDirectory`) behind both the `CloudDeploy` UpValue on `MCPServerObject` (the UpValue itself is defined in `MCPServerObject.wl`) and the exported `CloudDeployMCPServerBundle` that deploys `/mcp`, the landing page, `/api/info`, and the forced-`Private` admin page/API, the self-describing session-ID capability codec (legacy clients only), server-embedding deploy helpers (including the cloud-paclet detection — `$cloudSupportPacletVersion`/`cloudAgentToolsAvailableQ` — that swaps the heavy definition-bundling payloads for light paclet-loading ones when the connected cloud account has a new-enough Wolfram/AgentTools installed), the landing-page `/api/info` metadata generator, and the owner-only `/api/admin` key-management handler (`runCloudAdminAPI`: list/create/revoke `PermissionsKey`s) (see [Cloud Deployment spec](Specs/CloudDeployment.md))
     - `Socket.wl`: Socket HTTP transport — `StartMCPSocketServer` and `MCPSocketServerObject`: a stateless Streamable HTTP server on a `127.0.0.1` `SocketListen` listener inside the current kernel (including a front end kernel), with its own HTTP/1.1 framing, bearer-token/Host/Origin checks, cheap methods answered in the handler, `tools/call`/`prompts/get` deferred to a caller-supplied `"EvaluationFunction"` (`f[run, info]`) and answered over SSE with keep-alives, one recurring maintenance task per server, and the running servers' state in its own context (``Wolfram`AgentToolsState`SocketServer` ``) so that it survives reloading the paclet (see [socket-server.md](docs/socket-server.md))
   - `SupportedClients.wl`: Registry of supported clients (`$SupportedClients`; `$SupportedMCPClients` is the subset with an MCP install location), including each client's MCP configuration location and agent skills locations (`"SkillsLocation"`, `"SkillsProjectPath"`), and relevant utility functions
   - `ValidateAgentToolsPacletExtension.wl`: Validation of `"AgentTools"` [paclet extensions](docs/paclet-extensions.md)
-  - `UIResources.wl`: [MCP Apps](docs/mcp-apps.md) UI resource registry, client capability detection, and shared notebook delivery helpers (cloud deployment and experimental inline embedding)
+  - `UIResources.wl`: [MCP Apps](docs/mcp-apps.md) UI resource registry, client capability detection, and shared notebook delivery helpers (`CloudDeploy` when cloud connected, the public notebook hosting API otherwise or as a fallback, and experimental inline embedding)
   - `Utilities.wl`: General-purpose helpers — LLMKit subscription checks, Chatbook version verification, and `toJSRegex` for converting ICU/PCRE patterns to ECMA 262 (used when sanitizing tool schema `"pattern"` fields)
   - `YAML.wl`: YAML import/export helpers (`importYAML`, `importYAMLString`, `exportYAML`, `exportYAMLString`) used by YAML-based MCP clients (e.g. Goose)
   - `Tools/`: Contains several files defining predefined MCP tools used by default servers. If tool schemas are modified, rebuild the agent skills (`wolframscript -f Scripts/BuildAgentSkills.wls`) and commit the updated `Assets/AgentSkills/`; a test in `Tests/AgentSkillsBuild.wlt` fails when the built skills are stale.
@@ -110,6 +112,7 @@ See [building.md](docs/building.md) for detailed instructions.
   - `agent-tools-objects.md`: `AgentToolsObject` bundles, agent skills, `InstallAgentSkills`/`UninstallAgentSkills`, and how deployments share skill directories
   - `cloud-deployment.md`: Deploying an `MCPServerObject` as a remote HTTP MCP server in the Wolfram Cloud (`CloudDeploy`/`CloudDeployMCPServer`, directory layout, authentication, statelessness, admin key management)
   - `socket-server.md`: Serving an `MCPServerObject` over Streamable HTTP from inside a running kernel (`StartMCPSocketServer`, `MCPSocketServerObject`, the evaluation function contract, response modes, security, threading, limitations)
+  - `protocol-versions.md`: Supported MCP protocol versions and the dual-era (2026-07-28 and legacy) request handling shared by both transports: how a request's era is decided, modern validation and errors, `server/discover`, and what is not implemented for modern clients
   - `mcp-roots.md`: MCP roots handshake, working-directory propagation, and guidance for tools that resolve relative paths
   - `paclet-extensions.md`: Third-party paclet extension system for contributing tools, prompts, and servers
   - `preferences-content.md`: System preferences UI for managing deployed Wolfram toolsets
@@ -117,12 +120,14 @@ See [building.md](docs/building.md) for detailed instructions.
 
 ### MCP Documentation
 
-Use the official MCP documentation when working on the server implementation (`Kernel/Server/`).
+Use the official MCP documentation when working on the server implementation (`Kernel/Server/`). The server supports revision 2026-07-28 and, for legacy clients, 2025-11-25 and earlier (see [protocol-versions.md](docs/protocol-versions.md)).
 
-- [Overview](https://modelcontextprotocol.io/specification/2025-11-25/basic/index.md)
-- [Lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle.md)
-- [Tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools.md)
-- [Prompts](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts.md)
+- [Overview](https://modelcontextprotocol.io/specification/2026-07-28/basic/index.md)
+- [Versioning](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning.md)
+- [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http.md)
+- [Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools.md)
+- [Prompts](https://modelcontextprotocol.io/specification/2026-07-28/server/prompts.md)
+- [Legacy lifecycle (2025-11-25)](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle.md): the `initialize` handshake that legacy clients still follow
 - [List of all documentation pages](https://modelcontextprotocol.io/llms.txt)
 
 ## Key Development Patterns
@@ -185,6 +190,14 @@ The `Enclose` wrapper is only necessary if you are using any `Confirm`, `Confirm
 
 - Whenever you modify source code, you should also write and run tests for the changes you made.
 - If you are using a package-scoped symbol defined in a different file, ensure that it is declared in a context that's reachable (e.g. `CommonSymbols.wl`).
+
+## Code style and review
+
+Code review is the bottleneck, so simple and reviewable beats complete:
+
+- Prefer the smaller design. Do not chase edge cases that are unlikely in practice; note them as a comment instead.
+- After making changes, consider whether it's more complicated than it needs to be. Try to simplify when appropriate.
+- A good PR that gets merged is better than a perfect one that never gets reviewed because it's too large or complex.
 
 ## Special Considerations
 

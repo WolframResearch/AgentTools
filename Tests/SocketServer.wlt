@@ -10,14 +10,14 @@ VerificationTest[
     Needs[ "Wolfram`AgentToolsTests`", FileNameJoin @ { DirectoryName @ $TestFileName, "Common.wl" } ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "GetDefinitions@@Tests/SocketServer.wlt:9,1-14,2"
+    TestID   -> "GetDefinitions"
 ]
 
 VerificationTest[
     Needs[ "Wolfram`AgentTools`" ],
     Null,
     SameTest -> MatchQ,
-    TestID   -> "LoadContext@@Tests/SocketServer.wlt:16,1-21,2"
+    TestID   -> "LoadContext"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -288,14 +288,14 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Exports-Protected@@Tests/SocketServer.wlt:284,1-292,2"
+    TestID   -> "Exports-Protected"
 ]
 
 VerificationTest[
     MatchQ[ DownValues @ StartMCPSocketServer, { __ } ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Exports-HasDefinition@@Tests/SocketServer.wlt:294,1-299,2"
+    TestID   -> "Exports-HasDefinition"
 ]
 
 VerificationTest[
@@ -309,7 +309,7 @@ VerificationTest[
         "ToolOptions"        -> Automatic
     },
     SameTest -> MatchQ,
-    TestID   -> "Exports-Options@@Tests/SocketServer.wlt:301,1-313,2"
+    TestID   -> "Exports-Options"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -333,7 +333,7 @@ VerificationTest[
         "KeepAlive"     -> True
     },
     SameTest -> MatchQ,
-    TestID   -> "ParseRequestHead-Valid@@Tests/SocketServer.wlt:322,1-337,2"
+    TestID   -> "ParseRequestHead-Valid"
 ]
 
 VerificationTest[
@@ -348,7 +348,7 @@ VerificationTest[
     ],
     { False, True, False, True },
     SameTest -> MatchQ,
-    TestID   -> "ParseRequestHead-KeepAlive@@Tests/SocketServer.wlt:339,1-352,2"
+    TestID   -> "ParseRequestHead-KeepAlive"
 ]
 
 VerificationTest[
@@ -362,7 +362,7 @@ VerificationTest[
     },
     { 400, 400, 400, 400, 400, 501 },
     SameTest -> MatchQ,
-    TestID   -> "ParseRequestHead-Errors@@Tests/SocketServer.wlt:354,1-366,2"
+    TestID   -> "ParseRequestHead-Errors"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -372,7 +372,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Socket`Private`headEnd /@ StringToByteArray /@ { "GET / HTTP/1.1\r\n\r\nbody", "GET / HTTP/1.1\r\n" },
     { 18, None },
     SameTest -> MatchQ,
-    TestID   -> "HeadEnd@@Tests/SocketServer.wlt:371,1-376,2"
+    TestID   -> "HeadEnd"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -382,7 +382,7 @@ VerificationTest[
     Wolfram`AgentTools`Server`Socket`Private`bearerToken /@ { "Bearer abc", "bearer  abc ", "Basic abc", "Bearer", "Bearer a b", None },
     { "abc", "abc", None, None, None, None },
     SameTest -> MatchQ,
-    TestID   -> "BearerToken@@Tests/SocketServer.wlt:381,1-386,2"
+    TestID   -> "BearerToken"
 ]
 
 VerificationTest[
@@ -394,7 +394,7 @@ VerificationTest[
     },
     { True, False, False, False },
     SameTest -> MatchQ,
-    TestID   -> "TokenMatchQ@@Tests/SocketServer.wlt:388,1-398,2"
+    TestID   -> "TokenMatchQ"
 ]
 
 VerificationTest[
@@ -403,7 +403,7 @@ VerificationTest[
     ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "GenerateSocketToken@@Tests/SocketServer.wlt:400,1-407,2"
+    TestID   -> "GenerateSocketToken"
 ]
 
 VerificationTest[
@@ -418,7 +418,7 @@ VerificationTest[
     ],
     { True, True, False, False, False },
     SameTest -> MatchQ,
-    TestID   -> "HostAllowedQ@@Tests/SocketServer.wlt:409,1-422,2"
+    TestID   -> "HostAllowedQ"
 ]
 
 VerificationTest[
@@ -435,7 +435,7 @@ VerificationTest[
     ],
     { True, True, True, False, False, False, False },
     SameTest -> MatchQ,
-    TestID   -> "OriginAllowedQ@@Tests/SocketServer.wlt:424,1-439,2"
+    TestID   -> "OriginAllowedQ"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -450,7 +450,7 @@ VerificationTest[
     },
     { True, True, False, False },
     SameTest -> MatchQ,
-    TestID   -> "AcceptsEventStreamQ@@Tests/SocketServer.wlt:444,1-454,2"
+    TestID   -> "AcceptsEventStreamQ"
 ]
 
 (* An empty media range in the Accept header is ignored rather than failing. *)
@@ -463,7 +463,7 @@ VerificationTest[
     },
     { "application/json", "text/event-stream", None, "application/json" },
     SameTest -> MatchQ,
-    TestID   -> "ResponseContentType-EmptyMediaRange@@Tests/SocketServer.wlt:457,1-467,2"
+    TestID   -> "ResponseContentType-EmptyMediaRange"
 ]
 
 VerificationTest[
@@ -475,7 +475,7 @@ VerificationTest[
     },
     { <| "a" -> 1 |>, { 1, 2 }, $Failed, $Failed },
     SameTest -> MatchQ,
-    TestID   -> "RequestBodyJSON@@Tests/SocketServer.wlt:469,1-479,2"
+    TestID   -> "RequestBodyJSON"
 ]
 
 VerificationTest[
@@ -502,7 +502,7 @@ VerificationTest[
         "Invalid", "Invalid", "Invalid", "Invalid", "Invalid"
     },
     SameTest -> MatchQ,
-    TestID   -> "JSONRPCMessageType@@Tests/SocketServer.wlt:481,1-506,2"
+    TestID   -> "JSONRPCMessageType"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -530,7 +530,7 @@ VerificationTest[
     ],
     { True, 2, 6 },
     SameTest -> MatchQ,
-    TestID   -> "RedactSecrets@@Tests/SocketServer.wlt:513,1-534,2"
+    TestID   -> "RedactSecrets"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -540,7 +540,7 @@ VerificationTest[
     $socketServer = StartMCPSocketServer[ $socketTestServerObject, "KeepAliveInterval" -> 0.5 ],
     _MCPSocketServerObject,
     SameTest -> MatchQ,
-    TestID   -> "Start@@Tests/SocketServer.wlt:539,1-544,2"
+    TestID   -> "Start"
 ]
 
 VerificationTest[
@@ -553,7 +553,7 @@ VerificationTest[
         "Server"          -> _MCPServerObject
     |>,
     SameTest -> MatchQ,
-    TestID   -> "Properties@@Tests/SocketServer.wlt:546,1-557,2"
+    TestID   -> "Properties"
 ]
 
 VerificationTest[
@@ -568,7 +568,7 @@ VerificationTest[
     ],
     { True, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Properties-Values@@Tests/SocketServer.wlt:559,1-572,2"
+    TestID   -> "Properties-Values"
 ]
 
 VerificationTest[
@@ -586,7 +586,7 @@ VerificationTest[
         Missing[ "UnknownProperty", "NoSuchProperty" ]
     },
     SameTest -> MatchQ,
-    TestID   -> "Properties-List@@Tests/SocketServer.wlt:574,1-590,2"
+    TestID   -> "Properties-List"
 ]
 
 VerificationTest[
@@ -597,7 +597,7 @@ VerificationTest[
         "headers" -> <| "Authorization" -> "Bearer " <> $socketServer[ "Token" ] |>
     |>,
     SameTest -> MatchQ,
-    TestID   -> "Properties-JSONConfiguration@@Tests/SocketServer.wlt:592,1-601,2"
+    TestID   -> "Properties-JSONConfiguration"
 ]
 
 (* The listener binds 127.0.0.1 only *)
@@ -605,14 +605,14 @@ VerificationTest[
     $socketServer[ "Listener" ][ "Socket" ][ "DestinationIPAddress" ],
     { IPAddress[ "127.0.0.1" ] } | IPAddress[ "127.0.0.1" ] | "127.0.0.1" | { "127.0.0.1" },
     SameTest -> MatchQ,
-    TestID   -> "Listener-Loopback@@Tests/SocketServer.wlt:604,1-609,2"
+    TestID   -> "Listener-Loopback"
 ]
 
 VerificationTest[
     ToBoxes @ $socketServer,
     _InterpretationBox,
     SameTest -> MatchQ,
-    TestID   -> "Formatting@@Tests/SocketServer.wlt:611,1-616,2"
+    TestID   -> "Formatting"
 ]
 
 VerificationTest[
@@ -620,7 +620,7 @@ VerificationTest[
     _Failure,
     { StartMCPSocketServer::SocketServerListenFailed },
     SameTest -> MatchQ,
-    TestID   -> "Start-PortInUse@@Tests/SocketServer.wlt:618,1-624,2"
+    TestID   -> "Start-PortInUse"
 ]
 
 VerificationTest[
@@ -640,7 +640,7 @@ VerificationTest[
         StartMCPSocketServer::InvalidToolOptions
     },
     SameTest -> MatchQ,
-    TestID   -> "Start-InvalidOptions@@Tests/SocketServer.wlt:626,1-644,2"
+    TestID   -> "Start-InvalidOptions"
 ]
 
 (* Values that cannot be authentication functions are rejected, rather than starting a server that refuses every
@@ -650,7 +650,7 @@ VerificationTest[
     { _Failure, _Failure },
     { StartMCPSocketServer::InvalidSocketServerAuthentication, StartMCPSocketServer::InvalidSocketServerAuthentication },
     SameTest -> MatchQ,
-    TestID   -> "Start-InvalidAuthentication@@Tests/SocketServer.wlt:648,1-654,2"
+    TestID   -> "Start-InvalidAuthentication"
 ]
 
 (* A maintenance task that cannot be submitted fails the start, which stops the server again: it would otherwise run
@@ -670,7 +670,7 @@ VerificationTest[
     { Failure[ "AgentTools::Internal", _ ], { }, True },
     { General::AgentToolsInternal },
     SameTest -> MatchQ,
-    TestID   -> "Start-TaskNotSubmitted@@Tests/SocketServer.wlt:658,1-674,2"
+    TestID   -> "Start-TaskNotSubmitted"
 ]
 
 VerificationTest[
@@ -678,7 +678,7 @@ VerificationTest[
     _Failure,
     { StartMCPSocketServer::MCPServerNotFound },
     SameTest -> MatchQ,
-    TestID   -> "Start-UnknownServerName@@Tests/SocketServer.wlt:676,1-682,2"
+    TestID   -> "Start-UnknownServerName"
 ]
 
 VerificationTest[
@@ -686,7 +686,7 @@ VerificationTest[
     _Failure,
     { StartMCPSocketServer::InvalidArguments },
     SameTest -> MatchQ,
-    TestID   -> "Start-InvalidArguments@@Tests/SocketServer.wlt:684,1-690,2"
+    TestID   -> "Start-InvalidArguments"
 ]
 
 (* Messages and failures never show an authentication token: not an invalid one, not one among invalid arguments. *)
@@ -706,7 +706,7 @@ VerificationTest[
     ],
     { { _Failure, _Failure, _Failure, _Failure }, True, True },
     SameTest -> MatchQ,
-    TestID   -> "Secrets-NotInMessages@@Tests/SocketServer.wlt:693,1-710,2"
+    TestID   -> "Secrets-NotInMessages"
 ]
 
 (* A server on a chosen port with a chosen path, stopped with DeleteObject. *)
@@ -729,7 +729,7 @@ VerificationTest[
     ],
     { True, True, <| "jsonrpc" -> "2.0", "id" -> 1, "result" -> <| |> |>, Null, False, Null, True },
     SameTest -> MatchQ,
-    TestID   -> "Start-PortAndPath-Stop@@Tests/SocketServer.wlt:713,1-733,2"
+    TestID   -> "Start-PortAndPath-Stop"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -741,7 +741,7 @@ VerificationTest[
     ],
     { 401, "Bearer" },
     SameTest -> MatchQ,
-    TestID   -> "Auth-Automatic-Missing-401@@Tests/SocketServer.wlt:738,1-745,2"
+    TestID   -> "Auth-Automatic-Missing-401"
 ]
 
 VerificationTest[
@@ -752,7 +752,7 @@ VerificationTest[
     },
     { 401, 401, 200 },
     SameTest -> MatchQ,
-    TestID   -> "Auth-Automatic-Tokens@@Tests/SocketServer.wlt:747,1-756,2"
+    TestID   -> "Auth-Automatic-Tokens"
 ]
 
 VerificationTest[
@@ -769,7 +769,7 @@ VerificationTest[
     ],
     { None, 200, 200, <| |> },
     SameTest -> MatchQ,
-    TestID   -> "Auth-None@@Tests/SocketServer.wlt:758,1-773,2"
+    TestID   -> "Auth-None"
 ]
 
 VerificationTest[
@@ -785,7 +785,7 @@ VerificationTest[
     ],
     { "my-token", 200, 401 },
     SameTest -> MatchQ,
-    TestID   -> "Auth-String@@Tests/SocketServer.wlt:775,1-789,2"
+    TestID   -> "Auth-String"
 ]
 
 (* A function decides from the bearer token, or None without one; anything but True refuses the request (including a
@@ -808,7 +808,7 @@ VerificationTest[
     ],
     { { None, 200, 401, 401, 401 }, { "good", "other", None, "throw" } },
     SameTest -> MatchQ,
-    TestID   -> "Auth-Function@@Tests/SocketServer.wlt:793,1-812,2"
+    TestID   -> "Auth-Function"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -823,7 +823,7 @@ VerificationTest[
     },
     { 404, 404, 200, 200 },
     SameTest -> MatchQ,
-    TestID   -> "Validation-Path@@Tests/SocketServer.wlt:817,1-827,2"
+    TestID   -> "Validation-Path"
 ]
 
 VerificationTest[
@@ -835,7 +835,7 @@ VerificationTest[
     ],
     ConstantArray[ { 405, "POST" }, 4 ],
     SameTest -> MatchQ,
-    TestID   -> "Validation-Method-405@@Tests/SocketServer.wlt:829,1-839,2"
+    TestID   -> "Validation-Method-405"
 ]
 
 VerificationTest[
@@ -847,7 +847,7 @@ VerificationTest[
     },
     { 200, 403, 403, 403 },
     SameTest -> MatchQ,
-    TestID   -> "Validation-Host-403@@Tests/SocketServer.wlt:841,1-851,2"
+    TestID   -> "Validation-Host-403"
 ]
 
 VerificationTest[
@@ -858,7 +858,7 @@ VerificationTest[
     },
     { 200, 403, 403 },
     SameTest -> MatchQ,
-    TestID   -> "Validation-Origin-403@@Tests/SocketServer.wlt:853,1-862,2"
+    TestID   -> "Validation-Origin-403"
 ]
 
 (* The Origin is checked before the token, so a cross-site request learns nothing about it. *)
@@ -866,7 +866,7 @@ VerificationTest[
     socketTestStatus[ $socketServer, socketTestBody[ "ping", 1 ], "Headers" -> { "Origin" -> "http://evil.example", "Authorization" -> None } ],
     403,
     SameTest -> MatchQ,
-    TestID   -> "Validation-Origin-BeforeAuth@@Tests/SocketServer.wlt:865,1-870,2"
+    TestID   -> "Validation-Origin-BeforeAuth"
 ]
 
 VerificationTest[
@@ -877,7 +877,7 @@ VerificationTest[
     },
     { 406, 200, 200 },
     SameTest -> MatchQ,
-    TestID   -> "Validation-Accept-406@@Tests/SocketServer.wlt:872,1-881,2"
+    TestID   -> "Validation-Accept-406"
 ]
 
 VerificationTest[
@@ -887,7 +887,7 @@ VerificationTest[
     ],
     { { 400, -32700 }, { 400, -32700 }, { 400, -32600 }, { 400, -32600 } },
     SameTest -> MatchQ,
-    TestID   -> "Validation-Body-400@@Tests/SocketServer.wlt:883,1-891,2"
+    TestID   -> "Validation-Body-400"
 ]
 
 VerificationTest[
@@ -899,7 +899,7 @@ VerificationTest[
     },
     { 400, 200, 200 },
     SameTest -> MatchQ,
-    TestID   -> "Validation-ProtocolVersion-400@@Tests/SocketServer.wlt:893,1-903,2"
+    TestID   -> "Validation-ProtocolVersion-400"
 ]
 
 (* Requests that cannot be framed get an error, and the connection is closed. *)
@@ -923,7 +923,7 @@ VerificationTest[
     ],
     { { 400, "close" }, { 501, "close" }, { 413, "close" }, { 431, "close" } },
     SameTest -> MatchQ,
-    TestID   -> "Validation-Framing-Errors@@Tests/SocketServer.wlt:906,1-927,2"
+    TestID   -> "Validation-Framing-Errors"
 ]
 
 (* A request that its head refuses is answered at once, before its body arrives, and its connection is closed: a client
@@ -953,7 +953,7 @@ VerificationTest[
     ],
     { { 403, "close" }, { 403, "close" }, { 401, "close" }, { 401, "close" }, { 406, "close" } },
     SameTest -> MatchQ,
-    TestID   -> "Validation-HeadRefusedBeforeBody@@Tests/SocketServer.wlt:931,1-957,2"
+    TestID   -> "Validation-HeadRefusedBeforeBody"
 ]
 
 (* Refusals close the connection, so a client that sends requests without reading the responses cannot make the server
@@ -969,7 +969,7 @@ VerificationTest[
     ],
     { 404, "close", "" },
     SameTest -> MatchQ,
-    TestID   -> "Validation-RefusalClosesConnection@@Tests/SocketServer.wlt:961,1-973,2"
+    TestID   -> "Validation-RefusalClosesConnection"
 ]
 
 (* OpenCode probes the endpoint with GET on a connection that it then uses again: the 405 keeps the connection of a client
@@ -993,7 +993,7 @@ VerificationTest[
     ],
     { 405, "timeout=300", 1, 405, "close" },
     SameTest -> MatchQ,
-    TestID   -> "Validation-Method-405-KeepAlive@@Tests/SocketServer.wlt:977,1-997,2"
+    TestID   -> "Validation-Method-405-KeepAlive"
 ]
 
 (* Errors in the body close the connection too. *)
@@ -1003,7 +1003,7 @@ VerificationTest[
     ],
     { 400, "close" },
     SameTest -> MatchQ,
-    TestID   -> "Validation-Body-400-Close@@Tests/SocketServer.wlt:1000,1-1007,2"
+    TestID   -> "Validation-Body-400-Close"
 ]
 
 (* A message with an id that is neither a request nor a response gets an error with that id, since its client may be
@@ -1022,7 +1022,7 @@ VerificationTest[
     ],
     { { 400, 7, -32600 }, { 400, 8, -32600 }, { 400, "r", -32600 }, { 400, Null, -32600 } },
     SameTest -> MatchQ,
-    TestID   -> "Validation-InvalidMessage-32600@@Tests/SocketServer.wlt:1011,1-1026,2"
+    TestID   -> "Validation-InvalidMessage-32600"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1045,7 +1045,7 @@ VerificationTest[
         }
     },
     SameTest -> MatchQ,
-    TestID   -> "Initialize@@Tests/SocketServer.wlt:1031,1-1049,2"
+    TestID   -> "Initialize"
 ]
 
 (* The server is stateless: no session ID. *)
@@ -1053,7 +1053,7 @@ VerificationTest[
     KeyExistsQ[ $socketInitialize[ "Headers" ], "mcp-session-id" ],
     False,
     SameTest -> MatchQ,
-    TestID   -> "Initialize-NoSessionID@@Tests/SocketServer.wlt:1052,1-1057,2"
+    TestID   -> "Initialize-NoSessionID"
 ]
 
 (* MCP Apps are not supported: initialize never advertises the UI extension, not even to a client that supports it. *)
@@ -1074,7 +1074,7 @@ VerificationTest[
     ][ "result", "capabilities" ],
     KeyValuePattern[ "tools" -> _Association ]? (! KeyExistsQ[ #, "extensions" ] &),
     SameTest -> MatchQ,
-    TestID   -> "Initialize-NoMCPAppsExtension@@Tests/SocketServer.wlt:1060,1-1078,2"
+    TestID   -> "Initialize-NoMCPAppsExtension"
 ]
 
 (* Requests leave the kernel's state alone: initialize sets the client name, capabilities and (for most clients, in the
@@ -1098,7 +1098,7 @@ VerificationTest[
     ] ],
     { True, True },
     SameTest -> MatchQ,
-    TestID   -> "GlobalState-Unchanged@@Tests/SocketServer.wlt:1082,1-1102,2"
+    TestID   -> "GlobalState-Unchanged"
 ]
 
 VerificationTest[
@@ -1110,7 +1110,7 @@ VerificationTest[
     },
     ConstantArray[ <| "Status" -> 202, "Body" -> "" |>, 3 ],
     SameTest -> MatchQ,
-    TestID   -> "Notifications-202@@Tests/SocketServer.wlt:1104,1-1114,2"
+    TestID   -> "Notifications-202"
 ]
 
 (* A request without an id (or with a null id) owes no response, and it is not evaluated: a tools/call never runs in the
@@ -1135,35 +1135,35 @@ VerificationTest[
     ],
     { { 202, 202, False }, { "one" }, 1 },
     SameTest -> MatchQ,
-    TestID   -> "Notifications-RequestWithoutID-NotEvaluated@@Tests/SocketServer.wlt:1118,1-1139,2"
+    TestID   -> "Notifications-RequestWithoutID-NotEvaluated"
 ]
 
 VerificationTest[
     socketTestJSON[ $socketServer, socketTestBody[ "ping", "p" ] ],
     <| "jsonrpc" -> "2.0", "id" -> "p", "result" -> <| |> |>,
     SameTest -> MatchQ,
-    TestID   -> "Ping@@Tests/SocketServer.wlt:1141,1-1146,2"
+    TestID   -> "Ping"
 ]
 
 VerificationTest[
     socketTestJSON[ $socketServer, socketTestBody[ "tools/list", 1 ] ][[ "result", "tools", All, "name" ]],
     { "Echo", "Aborter", "Sleep" },
     SameTest -> MatchQ,
-    TestID   -> "ToolsList@@Tests/SocketServer.wlt:1148,1-1153,2"
+    TestID   -> "ToolsList"
 ]
 
 VerificationTest[
     socketTestJSON[ $socketServer, socketTestBody[ "prompts/list", 1 ] ][[ "result", "prompts", All, "name" ]],
     { "Greeting" },
     SameTest -> MatchQ,
-    TestID   -> "PromptsList@@Tests/SocketServer.wlt:1155,1-1160,2"
+    TestID   -> "PromptsList"
 ]
 
 VerificationTest[
     socketTestJSON[ $socketServer, socketTestBody[ "no/such/method", 1 ] ][ "error", "code" ],
     -32601,
     SameTest -> MatchQ,
-    TestID   -> "UnknownMethod-32601@@Tests/SocketServer.wlt:1162,1-1167,2"
+    TestID   -> "UnknownMethod-32601"
 ]
 
 (* With the default evaluation function, tool calls are evaluated in the handler and answered as JSON. *)
@@ -1177,14 +1177,14 @@ VerificationTest[
         <| "jsonrpc" -> "2.0", "id" -> 5, "result" -> <| "content" -> { <| "type" -> "text", "text" -> "h\[Alpha]llo \:2713" |> }, "isError" -> False |> |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ToolsCall-Immediate@@Tests/SocketServer.wlt:1170,1-1181,2"
+    TestID   -> "ToolsCall-Immediate"
 ]
 
 VerificationTest[
     socketTestJSON[ $socketServer, socketTestBody[ "tools/call", 6, <| "name" -> "Aborter", "arguments" -> <| |> |> ] ][ "result" ],
     <| "content" -> { <| "type" -> "text", "text" -> "The tool call was aborted by the user." |> }, "isError" -> True |>,
     SameTest -> MatchQ,
-    TestID   -> "ToolsCall-Immediate-Abort@@Tests/SocketServer.wlt:1183,1-1188,2"
+    TestID   -> "ToolsCall-Immediate-Abort"
 ]
 
 VerificationTest[
@@ -1195,7 +1195,7 @@ VerificationTest[
     },
     { True, -32602, -32602 },
     SameTest -> MatchQ,
-    TestID   -> "ToolsCall-Invalid@@Tests/SocketServer.wlt:1190,1-1199,2"
+    TestID   -> "ToolsCall-Invalid"
 ]
 
 VerificationTest[
@@ -1205,7 +1205,7 @@ VerificationTest[
     },
     { { <| "role" -> "user", "content" -> <| "type" -> "text", "text" -> "Hello!" |> |> }, -32602 },
     SameTest -> MatchQ,
-    TestID   -> "PromptsGet@@Tests/SocketServer.wlt:1201,1-1209,2"
+    TestID   -> "PromptsGet"
 ]
 
 (* A client that only accepts event streams gets its response as a single event. *)
@@ -1220,7 +1220,7 @@ VerificationTest[
         <| "jsonrpc" -> "2.0", "id" -> 1, "result" -> <| |> |>
     },
     SameTest -> MatchQ,
-    TestID   -> "EventStreamOnly-Immediate@@Tests/SocketServer.wlt:1212,1-1224,2"
+    TestID   -> "EventStreamOnly-Immediate"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1241,7 +1241,7 @@ VerificationTest[
     ],
     { 1, 2, 3 },
     SameTest -> MatchQ,
-    TestID   -> "Framing-KeepAlive@@Tests/SocketServer.wlt:1231,1-1245,2"
+    TestID   -> "Framing-KeepAlive"
 ]
 
 (* Pipelined requests in a single write are answered in order *)
@@ -1255,7 +1255,7 @@ VerificationTest[
     ],
     { 1, 2, 3 },
     SameTest -> MatchQ,
-    TestID   -> "Framing-Pipelining@@Tests/SocketServer.wlt:1248,1-1259,2"
+    TestID   -> "Framing-Pipelining"
 ]
 
 (* A request that arrives one byte at a time *)
@@ -1270,7 +1270,7 @@ VerificationTest[
     ],
     "\[Alpha]\[Beta]",
     SameTest -> MatchQ,
-    TestID   -> "Framing-ByteByByte@@Tests/SocketServer.wlt:1262,1-1274,2"
+    TestID   -> "Framing-ByteByByte"
 ]
 
 (* A UTF-8 body split inside a character, across two chunks *)
@@ -1288,7 +1288,7 @@ VerificationTest[
     ],
     "x\[Alpha]y",
     SameTest -> MatchQ,
-    TestID   -> "Framing-SplitUTF8@@Tests/SocketServer.wlt:1277,1-1292,2"
+    TestID   -> "Framing-SplitUTF8"
 ]
 
 (* A body of several chunks *)
@@ -1299,7 +1299,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Framing-LargeBody@@Tests/SocketServer.wlt:1295,1-1303,2"
+    TestID   -> "Framing-LargeBody"
 ]
 
 VerificationTest[
@@ -1316,7 +1316,7 @@ VerificationTest[
     ],
     { 100, 200, 1 },
     SameTest -> MatchQ,
-    TestID   -> "Framing-ExpectContinue@@Tests/SocketServer.wlt:1305,1-1320,2"
+    TestID   -> "Framing-ExpectContinue"
 ]
 
 (* HTTP/1.0 connections are closed after the response unless the client asks to keep them. *)
@@ -1331,7 +1331,7 @@ VerificationTest[
     ],
     { 200, "close", True },
     SameTest -> MatchQ,
-    TestID   -> "Framing-HTTP10-Close@@Tests/SocketServer.wlt:1323,1-1335,2"
+    TestID   -> "Framing-HTTP10-Close"
 ]
 
 (* An HTTP/1.0 client that asks for a persistent connection is told that it has one, and can use it again. *)
@@ -1348,7 +1348,7 @@ VerificationTest[
     ],
     { 200, "keep-alive", "timeout=300", 2 },
     SameTest -> MatchQ,
-    TestID   -> "Framing-HTTP10-KeepAlive@@Tests/SocketServer.wlt:1338,1-1352,2"
+    TestID   -> "Framing-HTTP10-KeepAlive"
 ]
 
 VerificationTest[
@@ -1361,14 +1361,14 @@ VerificationTest[
     ],
     { 200, "close" },
     SameTest -> MatchQ,
-    TestID   -> "Framing-ConnectionClose@@Tests/SocketServer.wlt:1354,1-1365,2"
+    TestID   -> "Framing-ConnectionClose"
 ]
 
 VerificationTest[
     socketTestExchange[ $socketServer, socketTestBody[ "ping", 1 ] ][ "Headers", "keep-alive" ],
     "timeout=300",
     SameTest -> MatchQ,
-    TestID   -> "Framing-KeepAliveHeader@@Tests/SocketServer.wlt:1367,1-1372,2"
+    TestID   -> "Framing-KeepAliveHeader"
 ]
 
 (* The framing state of connections that were closed is forgotten. *)
@@ -1382,7 +1382,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "Framing-PurgeConnections@@Tests/SocketServer.wlt:1375,1-1386,2"
+    TestID   -> "Framing-PurgeConnections"
 ]
 
 (* A partial request (head or body) that gets no more bytes for a while gets a 408 and is closed; idle connections
@@ -1409,7 +1409,7 @@ VerificationTest[
     ],
     { 408, 408, 3 },
     SameTest -> MatchQ,
-    TestID   -> "Framing-StalledRequest-408@@Tests/SocketServer.wlt:1390,1-1413,2"
+    TestID   -> "Framing-StalledRequest-408"
 ]
 
 (* Time during which the kernel could not run the handler (as during a long PreemptProtect in a front end kernel) does
@@ -1452,7 +1452,7 @@ VerificationTest[
     ],
     { 4, True, True, 408 },
     SameTest -> MatchQ,
-    TestID   -> "Framing-StalledRequest-KernelStall@@Tests/SocketServer.wlt:1422,1-1456,2"
+    TestID   -> "Framing-StalledRequest-KernelStall"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1468,7 +1468,7 @@ VerificationTest[
     ],
     _MCPSocketServerObject,
     SameTest -> MatchQ,
-    TestID   -> "Deferred-Start@@Tests/SocketServer.wlt:1462,1-1472,2"
+    TestID   -> "Deferred-Start"
 ]
 
 (* tools/call: the event stream starts at once and is kept alive until run[] answers the call. *)
@@ -1486,7 +1486,7 @@ VerificationTest[
     },
     { True, True, 1, 1 },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-StreamStarted@@Tests/SocketServer.wlt:1475,1-1490,2"
+    TestID   -> "Deferred-StreamStarted"
 ]
 
 VerificationTest[
@@ -1503,7 +1503,7 @@ VerificationTest[
         "ActiveQ"    -> _Function
     },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-Information@@Tests/SocketServer.wlt:1492,1-1507,2"
+    TestID   -> "Deferred-Information"
 ]
 
 (* Only the "Token" property and the evaluation function's information give the token. The object holds none (it ends up
@@ -1521,7 +1521,7 @@ VerificationTest[
     ],
     { True, True, True, True, 1, True },
     SameTest -> MatchQ,
-    TestID   -> "Secrets-NotInObjectsOrRecords@@Tests/SocketServer.wlt:1511,1-1525,2"
+    TestID   -> "Secrets-NotInObjectsOrRecords"
 ]
 
 VerificationTest[
@@ -1557,7 +1557,7 @@ VerificationTest[
         0
     },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-Run@@Tests/SocketServer.wlt:1527,1-1561,2"
+    TestID   -> "Deferred-Run"
 ]
 
 (* The connection can be used again after the event stream. *)
@@ -1566,7 +1566,7 @@ VerificationTest[
     socketTestRead[ $socketClient ][ "JSON", "id" ],
     42,
     SameTest -> MatchQ,
-    TestID   -> "Deferred-ConnectionReused@@Tests/SocketServer.wlt:1564,1-1570,2"
+    TestID   -> "Deferred-ConnectionReused"
 ]
 
 (* A client that only accepts JSON gets nothing until the call has been answered. *)
@@ -1588,7 +1588,7 @@ VerificationTest[
     },
     { True, "", 43, { "application/json", "json" } },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-JSONOnly@@Tests/SocketServer.wlt:1573,1-1592,2"
+    TestID   -> "Deferred-JSONOnly"
 ]
 
 (* Reject answers without running the call. *)
@@ -1612,7 +1612,7 @@ VerificationTest[
         False
     },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-Reject@@Tests/SocketServer.wlt:1595,1-1616,2"
+    TestID   -> "Deferred-Reject"
 ]
 
 VerificationTest[
@@ -1623,7 +1623,7 @@ VerificationTest[
     socketTestRead[ $socketClient ][ "JSON" ],
     <| "jsonrpc" -> "2.0", "id" -> 45, "error" -> <| "code" -> -32603, "message" -> "No prompts today." |> |>,
     SameTest -> MatchQ,
-    TestID   -> "Deferred-Reject-Prompt@@Tests/SocketServer.wlt:1618,1-1627,2"
+    TestID   -> "Deferred-Reject-Prompt"
 ]
 
 VerificationTest[
@@ -1633,7 +1633,7 @@ VerificationTest[
     { $socketDeferred[[ 1, 2 ]][ "Method" ], $socketDeferred[[ 1, 1 ]][ ][[ "result", "messages", 1, "content", "text" ]], socketTestRead[ $socketClient ][[ "JSON", "result", "messages", 1, "content", "text" ]] },
     { "prompts/get", "Hello!", "Hello!" },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-Prompt@@Tests/SocketServer.wlt:1629,1-1637,2"
+    TestID   -> "Deferred-Prompt"
 ]
 
 (* An abort while the call evaluates gives an error result. *)
@@ -1644,7 +1644,7 @@ VerificationTest[
     { $socketDeferred[[ 1, 1 ]][ ][ "result" ], socketTestRead[ $socketClient ][ "JSON", "result", "isError" ] },
     { <| "content" -> { <| "type" -> "text", "text" -> "The tool call was aborted by the user." |> }, "isError" -> True |>, True },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-Abort@@Tests/SocketServer.wlt:1640,1-1648,2"
+    TestID   -> "Deferred-Abort"
 ]
 
 (* An abort that the call's CheckAbort does not catch (here a TimeConstrained around run[]) still answers the call. *)
@@ -1665,7 +1665,7 @@ VerificationTest[
         0
     },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-AbortOutsideCall@@Tests/SocketServer.wlt:1651,1-1669,2"
+    TestID   -> "Deferred-AbortOutsideCall"
 ]
 
 (* notifications/cancelled, sent on another connection, ends the stream without a response. *)
@@ -1684,7 +1684,7 @@ VerificationTest[
     },
     { 202, { 200, None, True }, False, Null, 0 },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-Cancelled@@Tests/SocketServer.wlt:1672,1-1688,2"
+    TestID   -> "Deferred-Cancelled"
 ]
 
 (* JSON-RPC IDs are only unique per client: a cancellation only applies to calls made with the same bearer token. A
@@ -1720,7 +1720,7 @@ VerificationTest[
     ],
     { "client-a", 202, True, 202, <| "Status" -> 202, "Body" -> "" |>, False },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-Cancelled-SameTokenOnly@@Tests/SocketServer.wlt:1692,1-1724,2"
+    TestID   -> "Deferred-Cancelled-SameTokenOnly"
 ]
 
 (* A request pipelined behind a deferred call is answered after it. *)
@@ -1739,7 +1739,7 @@ VerificationTest[
     { socketTestRead[ $socketClient ][ "JSON", "id" ], socketTestRead[ $socketClient ][ "JSON", "id" ] },
     { 49, 50 },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-PipelinedRequestWaits@@Tests/SocketServer.wlt:1727,1-1743,2"
+    TestID   -> "Deferred-PipelinedRequestWaits"
 ]
 
 (* Requests pipelined behind a deferred call, among them another deferred call, are answered in order: once the first
@@ -1766,7 +1766,7 @@ VerificationTest[
     ],
     { { 2, 61, 62 }, 63, 64 },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-PipelinedDeferredCalls@@Tests/SocketServer.wlt:1748,1-1770,2"
+    TestID   -> "Deferred-PipelinedDeferredCalls"
 ]
 
 (* A client that disconnects: the call becomes inactive and is dropped. *)
@@ -1782,7 +1782,7 @@ VerificationTest[
     },
     { True, True, Null },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-Disconnected@@Tests/SocketServer.wlt:1773,1-1786,2"
+    TestID   -> "Deferred-Disconnected"
 ]
 
 (* An evaluation function that fails rejects the call. *)
@@ -1795,7 +1795,7 @@ VerificationTest[
     ],
     <| "content" -> { <| "type" -> "text", "text" -> _String |> }, "isError" -> True |>,
     SameTest -> MatchQ,
-    TestID   -> "Deferred-EvaluationFunctionFails@@Tests/SocketServer.wlt:1789,1-1799,2"
+    TestID   -> "Deferred-EvaluationFunctionFails"
 ]
 
 (* run[] never leaves a call unanswered. An internal failure of the call's evaluation is answered with an internal
@@ -1874,7 +1874,7 @@ VerificationTest[
         3
     },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-RunInternalFailure@@Tests/SocketServer.wlt:1806,1-1878,2"
+    TestID   -> "Deferred-RunInternalFailure"
 ]
 
 (* DeleteObject answers pending calls before it closes their connections. *)
@@ -1901,14 +1901,14 @@ VerificationTest[
         0
     },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-DeleteObject@@Tests/SocketServer.wlt:1881,1-1905,2"
+    TestID   -> "Deferred-DeleteObject"
 ]
 
 VerificationTest[
     socketTestClose @ $socketClient,
     Null,
     SameTest -> MatchQ,
-    TestID   -> "Deferred-Cleanup@@Tests/SocketServer.wlt:1907,1-1912,2"
+    TestID   -> "Deferred-Cleanup"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1925,7 +1925,7 @@ VerificationTest[
     ],
     <| "jsonrpc" -> "2.0", "id" -> 1, "result" -> $socketEncodingFailedResult |>,
     SameTest -> MatchQ,
-    TestID   -> "Encoding-Immediate@@Tests/SocketServer.wlt:1919,1-1929,2"
+    TestID   -> "Encoding-Immediate"
 ]
 
 (* Deferred: the event stream ends with the error (which run[] gives), and the connection can be used again; a client
@@ -1968,7 +1968,7 @@ VerificationTest[
         $socketEncodingFailedResult
     },
     SameTest -> MatchQ,
-    TestID   -> "Encoding-Deferred@@Tests/SocketServer.wlt:1933,1-1972,2"
+    TestID   -> "Encoding-Deferred"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -1990,7 +1990,7 @@ VerificationTest[
         <| "WolframLanguageEvaluator" -> <| "TimeConstraint" -> 5, "Method" -> "Local" |> |>
     },
     SameTest -> MatchQ,
-    TestID   -> "ToolOptions-FrontEndKernel@@Tests/SocketServer.wlt:1977,1-1994,2"
+    TestID   -> "ToolOptions-FrontEndKernel"
 ]
 
 VerificationTest[
@@ -1999,7 +1999,7 @@ VerificationTest[
     ],
     <| "WolframLanguageEvaluator" -> <| "Method" -> "Session" |> |>,
     SameTest -> MatchQ,
-    TestID   -> "ToolOptions-StandaloneKernel@@Tests/SocketServer.wlt:1996,1-2003,2"
+    TestID   -> "ToolOptions-StandaloneKernel"
 ]
 
 (* Tool calls see the server's tool options. *)
@@ -2019,7 +2019,7 @@ VerificationTest[
     ],
     True,
     SameTest -> MatchQ,
-    TestID   -> "ToolOptions-UsedByTools@@Tests/SocketServer.wlt:2006,1-2023,2"
+    TestID   -> "ToolOptions-UsedByTools"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2040,7 +2040,7 @@ VerificationTest[
     },
     { _Failure, _Failure, False },
     SameTest -> MatchQ,
-    TestID   -> "ErrorScope-Isolated@@Tests/SocketServer.wlt:2035,1-2044,2"
+    TestID   -> "ErrorScope-Isolated"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2080,7 +2080,7 @@ VerificationTest[
     ],
     { 500, "close", 1, True, True, True, "drwx------", <| |> },
     SameTest -> MatchQ,
-    TestID   -> "InternalFailure-RequestPath-Redacted@@Tests/SocketServer.wlt:2053,1-2084,2"
+    TestID   -> "InternalFailure-RequestPath-Redacted"
 ]
 
 (* The same failure for a request whose head arrives in two parts, split inside the bearer token: the token is
@@ -2119,7 +2119,7 @@ VerificationTest[
     ],
     { 500, 1, True, True },
     SameTest -> MatchQ,
-    TestID   -> "InternalFailure-SplitToken-Redacted@@Tests/SocketServer.wlt:2089,1-2123,2"
+    TestID   -> "InternalFailure-SplitToken-Redacted"
 ]
 
 (* A server that authenticates with a function, as Chatbook's does, has no token of its own, so only the check of the
@@ -2159,7 +2159,7 @@ VerificationTest[
     ],
     { { 500, 1, True, True, True, True }, { 500, 1, True, True, True, True } },
     SameTest -> MatchQ,
-    TestID   -> "InternalFailure-FunctionAuthentication-Redacted@@Tests/SocketServer.wlt:2129,1-2163,2"
+    TestID   -> "InternalFailure-FunctionAuthentication-Redacted"
 ]
 
 (* The same for an internal failure after the head was checked, here while a cancellation is handled: there, only the
@@ -2199,7 +2199,7 @@ VerificationTest[
     ],
     { 500, 1, True, True, True, True },
     SameTest -> MatchQ,
-    TestID   -> "InternalFailure-NotificationHandling-Redacted@@Tests/SocketServer.wlt:2167,1-2203,2"
+    TestID   -> "InternalFailure-NotificationHandling-Redacted"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2238,7 +2238,7 @@ VerificationTest[
     ],
     { "Aborted", { True, False, False, { }, False }, "TimedOut", { True, False, False, { }, False } },
     SameTest -> MatchQ,
-    TestID   -> "Start-AbortSafe@@Tests/SocketServer.wlt:2212,1-2242,2"
+    TestID   -> "Start-AbortSafe"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2274,7 +2274,7 @@ VerificationTest[
     ],
     { "Aborted", False, False, { }, "The MCP server was stopped." },
     SameTest -> MatchQ,
-    TestID   -> "Stop-AbortSafe@@Tests/SocketServer.wlt:2249,1-2278,2"
+    TestID   -> "Stop-AbortSafe"
 ]
 
 (* A server whose record was lost (as to a reload of an older version of the paclet): its clients are not left waiting
@@ -2297,7 +2297,7 @@ VerificationTest[
     ],
     { True, 1, Null, False, { } },
     SameTest -> MatchQ,
-    TestID   -> "Stop-LostRecord@@Tests/SocketServer.wlt:2282,1-2301,2"
+    TestID   -> "Stop-LostRecord"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2311,7 +2311,7 @@ VerificationTest[
     },
     { "Wolfram`AgentToolsState`SocketServer`", { } },
     SameTest -> MatchQ,
-    TestID   -> "State-OutsidePacletContexts@@Tests/SocketServer.wlt:2307,1-2315,2"
+    TestID   -> "State-OutsidePacletContexts"
 ]
 
 (* Loading the MX file runs no code: the entry points create the state if it is not there. *)
@@ -2335,7 +2335,7 @@ VerificationTest[
     ],
     { False, { True, True, True, True } },
     SameTest -> MatchQ,
-    TestID   -> "State-CreatedOnDemand@@Tests/SocketServer.wlt:2318,1-2339,2"
+    TestID   -> "State-CreatedOnDemand"
 ]
 
 (* Reloading the paclet keeps the servers that are running: they keep answering, and DeleteObject still stops them. *)
@@ -2360,7 +2360,7 @@ VerificationTest[
     ],
     { 1, { True, True, 2 }, False, False, { } },
     SameTest -> MatchQ,
-    TestID   -> "Reload-KeepsServers@@Tests/SocketServer.wlt:2342,1-2364,2"
+    TestID   -> "Reload-KeepsServers"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2375,7 +2375,7 @@ VerificationTest[
     },
     { False, <| |>, <| |> },
     SameTest -> MatchQ,
-    TestID   -> "Cleanup@@Tests/SocketServer.wlt:2369,1-2379,2"
+    TestID   -> "Cleanup"
 ]
 
 (* :!CodeAnalysis::EndBlock:: *)

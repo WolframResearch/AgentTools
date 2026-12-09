@@ -16,7 +16,7 @@ For each local server session (one server process, from start to exit):
 |-------|-------------|
 | `MCPSessionID` | A random UUID assigned when the server starts (`$mcpSessionID`) |
 | `ServerName` | The name of the MCP server, e.g. `"WolframLanguage"` |
-| `ClientInformation` | The `params` of the client's `initialize` request: `clientInfo` (name and version of the MCP client), `protocolVersion`, and `capabilities`. `null` until `initialize` has been received |
+| `ClientInformation` | The `params` of the client's `initialize` request: `clientInfo` (name and version of the MCP client), `protocolVersion`, and `capabilities`. A [modern client](protocol-versions.md) sends no `initialize`, so the same three fields are taken from the `_meta` of its first valid modern request. `null` until either has been received |
 | `Events` | One event per `tools/call` and `prompts/get` request (see below) |
 | `StandaloneMCPServer` | `true` when the server runs under the [standalone MCP server](#standalone-mcp-server) product, `false` for a regular kernel (`$StandaloneMCPServer`) |
 | `StandaloneMCPServerInformation` | The information the standalone MCP server product publishes about itself (version, build, and so on); an empty object for a regular kernel (`$StandaloneMCPServerInformation`) |
@@ -62,7 +62,7 @@ The standalone MCP server is a Wolfram kernel that only runs the MCP server, wit
 | `$StandaloneMCPServer` | `False` | `True` |
 | `$StandaloneMCPServerInformation` | `<| |>` | An association with string keys describing the product: version, build, and so on |
 
-Nothing in the paclet sets them. The standalone application sets both after loading the paclet (loading resets them to the defaults); since they are Protected like every other exported symbol, that takes `Unprotect` or a `Block` around `StartMCPServer`. Every session file carries both values, so sessions of the standalone product can be told apart from those of a regular installation, and the product identity information above is recorded for them as well. The information association goes into the payload as it is, with values that JSON cannot represent written as strings like the product identity values, so it must only describe the product, never anything about a session.
+Nothing in the paclet sets them. The standalone application sets both after loading the paclet (loading resets them to the defaults); since they are Protected like every other exported symbol, that takes `Unprotect` or a `Block` around `StartMCPServer`. Every session file carries both values, so sessions of the standalone product can be told apart from those of a regular installation, and the product identity information above is recorded for them as well. The information association goes into the payload as it is, with values that JSON cannot represent written as strings like the product identity values, so it must only describe the product, never anything about a session. That includes the keys of the product's time-limited [license](tools.md#environment-specific-overrides) (`"ExpirationDate"`, `"Expired"`, `"InstructionsURL"`, `"ProductName"`, `"WarningDays"`), with the expiration date sent as an ISO 8601 string in UTC.
 
 ## When It Is Recorded
 

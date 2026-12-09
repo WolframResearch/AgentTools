@@ -50,7 +50,7 @@ initialize[ Environment[ "MCP_SERVER_NAME" ] ];
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*Load Current Paclet*)
-PacletDirectoryLoad @ DirectoryName[ $InputFileName, 2 ];
+PacletDirectoryLoad @ FileNameDrop[ $InputFileName, -2 ];
 Get[ "Wolfram`AgentTools`" ];
 
 (* ::**************************************************************************************************************:: *)

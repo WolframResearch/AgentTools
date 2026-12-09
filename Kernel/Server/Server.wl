@@ -39,16 +39,27 @@ BeginPackage[ "Wolfram`AgentTools`Server`" ];
 (* The JSON-RPC -32603 response that every transport sends when handling a request fails: defined in Shared.wl. *)
 `internalErrorResponse;
 
+(* Modern (2026-07-28 and later) request handling: defined in Shared.wl and also used by the HTTP transports (HTTP.wl)
+   to validate a request and choose the HTTP status before dispatching it. *)
+`modernRequestError;
+`modernRequestQ;
+`requestMetaValue;
+`unsupportedProtocolVersionError;
+
 (* Streamable HTTP helpers shared by the HTTP transports: defined in HTTP.wl, used by the cloud (Cloud.wl) and socket
    (Socket.wl) transports. *)
 `acceptsEventStreamQ;
 `jsonRPCMessageType;
 `makeResponseString;
+`modernHTTPRequestError;
+`modernHTTPRequestQ;
 `parseRequestBody;
+`protocolVersionHeader;
 `requestBodyJSON;
 `requestHeaders;
 `requestMethod;
 `responseContentType;
+`responseStatus;
 `supportedProtocolHeaderQ;
 
 Begin[ "`Private`" ];
@@ -75,6 +86,11 @@ Needs[ "Wolfram`AgentTools`Common`" ];
    WriteNotebook swaps in a cloud-object writer when $MCPEvaluationEnvironment === "Cloud". *)
 $MCPEvaluationEnvironment = None;
 $MCPTransport             = None;
+
+(* Exported descriptor of the current client, for custom tools that adapt their results to it: True while handling a
+   request from a client that supports MCP Apps (when MCP Apps are enabled on the server), and False otherwise. It
+   reads $clientSupportsUI, which each transport sets per session (local) or request (cloud). *)
+$MCPClientSupportsUI := TrueQ @ $clientSupportsUI;
 
 (* Exported descriptors of the standalone MCP server product: a kernel that only runs the MCP server, without a full
    Mathematica installation and under its own licensing. Nothing in this paclet sets them; the standalone application
