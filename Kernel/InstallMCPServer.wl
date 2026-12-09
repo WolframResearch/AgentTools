@@ -310,7 +310,7 @@ installMCPServer[ target_, obj_, Automatic|Inherited, verifyLLMKit_, devMode_ ] 
     installMCPServer[ target, obj, defaultEnvironment[ ], verifyLLMKit, devMode ];
 
 installMCPServer[ target0_File, obj_MCPServerObject, env_Association, verifyLLMKit_, devMode_ ] /; $installClientName === "Codex" := Enclose[
-    Module[ { target, name, configName, json, data, server, existing, updated },
+    Module[ { target, name, configName, json, data, server, existing },
 
         If[ verifyLLMKit, ConfirmMatch[ checkLLMKitRequirements @ obj, _String|None, "LLMKitCheck" ] ];
         initializeTools @ obj;
@@ -329,14 +329,10 @@ installMCPServer[ target0_File, obj_MCPServerObject, env_Association, verifyLLMK
         (* Convert to Codex format *)
         server = ConfirmBy[ convertToCodexFormat @ server, AssociationQ, "CodexServer" ];
 
-        (* Read existing TOML config *)
-        existing = ConfirmBy[ readTOMLFile @ target, AssociationQ, "ExistingTOML" ];
-
         (* Add/update the server *)
-        updated = ConfirmBy[ setMCPServer[ existing, configName, server ], AssociationQ, "UpdatedTOML" ];
-
-        (* Write back *)
-        ConfirmBy[ writeTOMLFile[ target, updated[ "Data" ], updated ], fileQ, "Export" ];
+        existing = ConfirmBy[ readExistingCodexConfig @ target, AssociationQ, "Existing" ];
+        existing[ "mcp_servers" ] = <| Lookup[ existing, "mcp_servers", <| |> ], configName -> server |>;
+        ConfirmBy[ exportCodexConfig[ target, existing ], StringQ, "Export" ];
         clearStaleBuiltInRecords[ target, configName, obj ];
         ConfirmBy[ recordMCPInstallation[ target, obj ], FileExistsQ, "Record" ];
 
@@ -1400,21 +1396,37 @@ readExistingContinueConfig // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*readExistingCodexConfig*)
-(* TOML counterpart to readExistingMCPConfig for removing entries. The TOML reader is lenient, so the only failure is a
-   file that can't be read as text (e.g. a directory or a file without read permission), which surfaces as
-   InvalidMCPConfiguration instead of an internal failure. *)
+(* TOML counterpart to readExistingMCPConfig. Returns an empty table when the target file is missing (an empty file
+   imports as one), otherwise the parsed Association. If the file can't be parsed (or read) it issues
+   InvalidMCPConfiguration, so the caller never rewrites a file the user has been editing by hand. *)
 readExistingCodexConfig // beginDefinition;
 
-readExistingCodexConfig[ file_ ] := Enclose[
-    Module[ { content },
-        content = Quiet @ ReadString @ ExpandFileName @ file;
-        If[ ! MatchQ[ content, _String | EndOfFile ], throwFailure[ "InvalidMCPConfiguration", file ] ];
-        ConfirmBy[ readTOMLFile @ file, AssociationQ, "TOML" ]
-    ],
-    throwInternalFailure
+readExistingCodexConfig[ file_ ] := Catch @ Module[ { data },
+    If[ ! FileExistsQ @ file, Throw @ <| |> ];
+
+    (* Quiet any parsing errors, because we'll be issuing our own `InvalidMCPConfiguration` message if it fails *)
+    data = Quiet @ Import[ file, "TOML" ];
+    If[ ! AssociationQ @ data, throwFailure[ "InvalidMCPConfiguration", file ] ];
+    data
 ];
 
 readExistingCodexConfig // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*exportCodexConfig*)
+(* Writes a whole Codex config.toml. The built-in TOML export doesn't keep comments or the original key order. Its
+   defaults also write invalid TOML that Codex can't read, so two of them are turned off:
+   - "AllowUnicodeStrings": keys like "d\[EAcute]veloppement" are written bare, but TOML only allows ASCII letters,
+     digits, "_" and "-" there. Escaping all non-ASCII characters makes it quote such keys.
+   - "AllowMultiLineStrings": a value containing a newline is written as '''...''' even if it also contains ''', and
+     a leading newline is lost. Values are written as single-line strings with "\n" escapes instead. *)
+exportCodexConfig // beginDefinition;
+
+exportCodexConfig[ file_, data_Association ] :=
+    Export[ file, data, "TOML", "AllowUnicodeStrings" -> False, "AllowMultiLineStrings" -> False ];
+
+exportCodexConfig // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -1553,16 +1565,16 @@ removeMCPConfigEntry0 // beginDefinition;
 
 (* Codex: TOML file with servers under [mcp_servers.<name>] *)
 removeMCPConfigEntry0[ "Codex", target_File, configKey_String ] := Enclose[
-    Catch @ Module[ { existing, servers, updated },
+    Catch @ Module[ { existing, servers },
         existing = ConfirmBy[ readExistingCodexConfig @ target, AssociationQ, "Existing" ];
-        servers  = getMCPServers @ existing;
+        servers  = Lookup[ existing, "mcp_servers", <| |> ];
 
         If[ ! AssociationQ @ servers || ! KeyExistsQ[ servers, configKey ],
             Throw @ Missing[ "NotInstalled", target ]
         ];
 
-        updated = ConfirmBy[ removeMCPServer[ existing, configKey ], AssociationQ, "UpdatedTOML" ];
-        ConfirmBy[ writeTOMLFile[ target, updated[ "Data" ], updated ], fileQ, "Export" ];
+        existing[ "mcp_servers" ] = KeyDrop[ servers, configKey ];
+        ConfirmBy[ exportCodexConfig[ target, existing ], StringQ, "Export" ];
         True
     ],
     throwInternalFailure

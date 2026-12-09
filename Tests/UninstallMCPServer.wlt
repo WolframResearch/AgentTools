@@ -444,6 +444,10 @@ VerificationTest[
             "\n",
             "[mcp_servers.Other]\n",
             "command = \"other\"\n",
+            "cwd = \"/tmp\"\n",
+            "\n",
+            "[mcp_servers.Other.tools.search]\n",
+            "approval_mode = \"approve\"\n",
             "\n",
             "[profiles.default]\n",
             "model = \"o3\"\n"
@@ -456,10 +460,19 @@ VerificationTest[
 ]
 
 VerificationTest[
-    With[ { data = Wolfram`AgentTools`Common`readTOMLFile[ removeCodexFile ][ "Data" ] },
-        { Keys @ data[ "mcp_servers" ], data[ "mcp_servers", "Other", "command" ], data[ "profiles", "default", "model" ] }
+    (* The other server keeps all of its keys, not just command/args/env/enabled *)
+    With[ { data = Import[ removeCodexFile, "TOML" ] },
+        {
+            Keys @ data[ "mcp_servers" ],
+            data[ "mcp_servers", "Other" ],
+            data[ "profiles", "default", "model" ]
+        }
     ],
-    { { "Other" }, "other", "o3" },
+    {
+        { "Other" },
+        <| "command" -> "other", "cwd" -> "/tmp", "tools" -> <| "search" -> <| "approval_mode" -> "approve" |> |> |>,
+        "o3"
+    },
     SameTest -> Equal,
     TestID   -> "RemoveMCPConfigEntry-Codex-Content"
 ]
@@ -476,7 +489,7 @@ VerificationTest[
     TestID   -> "RemoveMCPConfigEntry-Codex-AbsentKey"
 ]
 
-(* The TOML reader is lenient; a config path that can't be read as a file (here a directory) is invalid *)
+(* A config path that can't be read as a file (here a directory) is invalid *)
 VerificationTest[
     Module[ { dir },
         dir = FileNameJoin @ { $removeTestDir, "codex-dir", "config.toml" };
@@ -487,6 +500,23 @@ VerificationTest[
     { AgentTools::InvalidMCPConfiguration },
     SameTest -> MatchQ,
     TestID   -> "RemoveMCPConfigEntry-Codex-Invalid"
+]
+
+(* A file that can't be parsed as TOML is never rewritten, even if the entry to remove can be found in it *)
+VerificationTest[
+    Module[ { file, before, result },
+        file = writeConfig[
+            FileNameJoin @ { "codex-bad", "config.toml" },
+            "[mcp_servers.Wolfram]\ncommand = \"wolfram\"\n\n[mcp_servers.Other\ncommand = \"other\"\n"
+        ];
+        before = fileBytes @ file;
+        result = Wolfram`AgentTools`Common`catchAlways @ removeEntry[ file, "Codex", "Wolfram" ];
+        { result, fileBytes @ file === before }
+    ],
+    { Failure[ "AgentTools::InvalidMCPConfiguration", _ ], True },
+    { AgentTools::InvalidMCPConfiguration },
+    SameTest -> MatchQ,
+    TestID   -> "RemoveMCPConfigEntry-Codex-Unparseable"
 ]
 
 (* ::**************************************************************************************************************:: *)

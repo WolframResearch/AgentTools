@@ -922,7 +922,7 @@ parseFlowMapping // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*splitFlowElements*)
 (* Splits a flow string by "," at depth zero, honoring nested [] and {} and quoted
-   spans.  Mirrors splitTOMLElements in TOML.wl. *)
+   spans. *)
 splitFlowElements // beginDefinition;
 
 splitFlowElements[ s_String ] :=
