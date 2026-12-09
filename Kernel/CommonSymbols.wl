@@ -78,13 +78,6 @@ BeginPackage[ "Wolfram`AgentTools`Common`" ];
 `writeRawJSONString;
 `writeWXFFile;
 
-(* TOML support for Codex: *)
-`getMCPServers;
-`readTOMLFile;
-`removeMCPServer;
-`setMCPServer;
-`writeTOMLFile;
-
 (* YAML support for Goose, Continue, and SKILL.md frontmatter: *)
 `exportYAML;
 `exportYAMLString;
