@@ -1,6 +1,6 @@
 # MCP Protocol Versions
 
-This document describes which MCP protocol revisions the AgentTools servers support and how one server serves clients of two protocol eras. It applies to both transports: the local stdio server (`Kernel/Server/Local.wl`) and the cloud HTTP server (`Kernel/Server/Cloud.wl`).
+This document describes which MCP protocol revisions the AgentTools servers support and how one server serves clients of two protocol eras. It applies to every transport: the local stdio server (`Kernel/Server/Local.wl`), the cloud HTTP server (`Kernel/Server/Cloud.wl`), and the socket HTTP server (`Kernel/Server/Socket.wl`).
 
 ## Overview
 
@@ -18,14 +18,14 @@ Legacy behavior is unchanged: a legacy message goes to `handleMethod` exactly as
 
 ## Deciding the Era of a Message
 
-Both transports pass every incoming message to `handleRequest`, which sends modern requests to `handleModernRequest` and everything else to `handleMethod`. `modernRequestQ` decides the era:
+Every transport passes each incoming message to `handleRequest`, which sends modern requests to `handleModernRequest` and everything else to `handleMethod`. The socket transport is the exception for its `tools/call` and `prompts/get` requests: its evaluation function runs them and its response function answers them (see [Socket Transport Notes](#socket-transport-notes)). `modernRequestQ` decides the era:
 
 - `initialize` is always legacy. `negotiateProtocolVersion` only negotiates legacy versions, so a requested `"2026-07-28"` or an unknown version gets `"2025-11-25"`.
 - Notifications (messages without a non-null `id`) are never modern requests. They carry no per-request `_meta` and are never validated.
 - `server/discover` (a modern-only method) is always modern.
 - Any other request is modern when `_meta["io.modelcontextprotocol/protocolVersion"]` is present and is **not** a legacy version. Unknown versions count as modern, so they get `-32022`. A legacy version in `_meta` is served as legacy.
 
-The cloud transport also treats a request as modern when its `MCP-Protocol-Version` header names a modern version (`modernHTTPRequestQ`). A request that sends a modern header without the modern `_meta` fields is therefore rejected, not served as legacy.
+The HTTP transports (cloud and socket) also treat a request as modern when its `MCP-Protocol-Version` header names a modern version (`modernHTTPRequestQ`). A request that sends a modern header without the modern `_meta` fields is therefore rejected, not served as legacy.
 
 ## Modern Requests
 
@@ -88,12 +88,19 @@ These features are left out on purpose:
 - The cloud cannot see when a client disconnects, so closing the response stream does not stop work on a request (a SHOULD in the spec).
 - Deployments that use the light payload run the server code of the AgentTools paclet installed in the cloud account. They support 2026-07-28 only after that paclet is updated, and until then clients fall back to legacy ([cloud-deployment.md](cloud-deployment.md#server-embedding--the-cloud-paclet)).
 
+## Socket Transport Notes
+
+- The checks are those of the cloud transport, but a request that fails them gets a `400` that also closes the connection, like every refusal of the socket server ([socket-server.md](socket-server.md#http)).
+- `tools/call` and `prompts/get` are answered later, once the evaluation function has run them, so `completeJobResponse` adds the modern result fields to their results when the responses are written.
+
 ## Where the Code Lives
 
 | File | Contents |
 |------|----------|
 | `Kernel/Server/Shared.wl` | Version lists, `handleRequest`, `modernRequestQ`, `requestMetaValue`, `handleModernRequest`, `modernRequestError`, `withModernClient`, `completeModernResponse`, `discoverResult`, `negotiateProtocolVersion` |
-| `Kernel/Server/Cloud.wl` | `modernHTTPRequestQ`, `modernHTTPRequestError`, `headerMismatchError`, `decodeHeaderValue`, `responseStatus` (the modern `404`), and the protocol checks in `runCloudMCPServer0` |
+| `Kernel/Server/HTTP.wl` | `modernHTTPRequestQ`, `modernHTTPRequestError`, `headerMismatchError`, `decodeHeaderValue`, and `responseStatus` (the modern `404`), shared by the HTTP transports |
+| `Kernel/Server/Cloud.wl` | The protocol checks in `runCloudMCPServer0` |
+| `Kernel/Server/Socket.wl` | The protocol checks in `handleSocketRequest0` |
 | `Kernel/Server/Local.wl` | `processRequest` calls `handleRequest` |
 | `Kernel/Server/UsageData.wl` | `modernClientInformation`: for a modern client, the usage-data client information comes from its first valid request ([usage-data.md](usage-data.md)) |
 | `Kernel/UIResources.wl` | `clientSupportsUIQ`, which takes a client-capabilities association from either era |

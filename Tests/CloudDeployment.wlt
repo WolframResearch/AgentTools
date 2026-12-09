@@ -683,7 +683,7 @@ VerificationTest[
 VerificationTest[
     Module[ { response, json },
         response = <| "result" -> <| "_meta" -> <| FromCharacterCode @ { 107, 57345 } -> FromCharacterCode @ { 97, 32, 57345, 32, 98 } |> |> |>;
-        json = Wolfram`AgentTools`Server`Cloud`Private`makeResponseString[ "application/json", response ];
+        json = Wolfram`AgentTools`Server`makeResponseString[ "application/json", response ];
         {
             StringQ @ json,
             Max @ ToCharacterCode @ json < 57344,
@@ -697,7 +697,7 @@ VerificationTest[
 
 VerificationTest[
     Module[ { frame },
-        frame = Wolfram`AgentTools`Server`Cloud`Private`makeResponseString[
+        frame = Wolfram`AgentTools`Server`makeResponseString[
             "text/event-stream",
             <| "result" -> FromCharacterCode @ { 97, 32, 57345, 32, 98 } |>
         ];
@@ -810,6 +810,18 @@ VerificationTest[
     TestID   -> "CloudHandler-Initialize-UnknownVersionFallsBack"
 ]
 
+(* initialize leaves the kernel's globals alone: it used to switch off all messages ($Messages = {}) for clients that
+   cannot handle stderr, and the client name it records leaked out of the request. *)
+VerificationTest[
+    Block[ { $Messages = Streams[ "stdout" ], Wolfram`AgentTools`Server`$clientName = "before" },
+        cloudRun @ <| "Body" -> cloudInitBodyNoUI |>;
+        { $Messages, Wolfram`AgentTools`Server`$clientName }
+    ],
+    { Streams[ "stdout" ], "before" },
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-Initialize-NoGlobalLeak"
+]
+
 (* tools/list returns the server object's tools. *)
 VerificationTest[
     Lookup[ cloudBodyJSON[ cloudRun @ <| "Body" -> cloudBody[ "tools/list", 1 ] |> ][ "result", "tools" ], "name" ],
@@ -864,6 +876,40 @@ VerificationTest[
     { 202, "" },
     SameTest -> MatchQ,
     TestID   -> "CloudHandler-NullId-202"
+]
+
+(* A request without an id (or with a null id) owes no reply, and it is not evaluated either: only notifications are
+   dispatched. *)
+VerificationTest[
+    Module[ { ran = { }, server, run },
+        server = Wolfram`AgentTools`MCPServerObject[ <|
+            "Location"     -> "BuiltIn",
+            "LLMEvaluator" -> <| "Tools" -> { LLMTool[ "Record", { "x" -> "String" }, (AppendTo[ ran, #x ]; #x) & ] } |>
+        |> ];
+        run = Function[ id,
+            Wolfram`AgentTools`Server`Cloud`Private`runCloudMCPServer[
+                server,
+                cloudMockRequest @ <| "Body" -> cloudBody[ "tools/call", id, <| "name" -> "Record", "arguments" -> <| "x" -> ToString @ id |> |> ] |>
+            ][ "StatusCode" ]
+        ];
+        { run @ None, run @ Null, run @ 1, ran }
+    ],
+    { 202, 202, 200, { "1" } },
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-RequestWithoutId-NotEvaluated"
+]
+
+(* A message that is neither a request, a notification nor a response gets a 400. *)
+VerificationTest[
+    cloudStatus /@ {
+        <| "Body" -> "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":null}" |>,
+        <| "Body" -> "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":[\"ping\"]}" |>,
+        <| "Body" -> "{\"jsonrpc\":\"2.0\",\"id\":9}" |>,
+        <| "Body" -> "{\"jsonrpc\":\"2.0\",\"id\":\"r\",\"result\":{}}" |>
+    },
+    { 400, 400, 400, 202 },
+    SameTest -> MatchQ,
+    TestID   -> "CloudHandler-InvalidMessage-400"
 ]
 
 (* ::**************************************************************************************************************:: *)

@@ -624,6 +624,120 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*Messages after initialize*)
+
+(* The stdio read loop switches off messages for the rest of the session once a client that cannot handle stderr has
+   sent initialize (applyStderrPolicy); claude-ai keeps them. The read loop runs inside superQuiet's Block of $Messages,
+   simulated here by an outer Block. handleMethod itself no longer touches $Messages, so the HTTP transports cannot
+   switch off the messages of the kernel they run in. *)
+stdioInitializeMessages[ clientName_String ] :=
+    Block[
+        {
+            InputString = Function @ Developer`WriteRawJSONString[
+                <|
+                    "jsonrpc" -> "2.0",
+                    "id"      -> 0,
+                    "method"  -> "initialize",
+                    "params"  -> <| "protocolVersion" -> "2025-06-18", "clientInfo" -> <| "name" -> clientName |> |>
+                |>,
+                "Compact" -> True
+            ],
+            $Messages = Streams[ "stdout" ],
+            Wolfram`AgentTools`Server`$clientName               = None,
+            Wolfram`AgentTools`Server`$currentMCPServer         = MCPServerObject @ <| "Name" -> "StdioTest", "Location" -> None, "LLMEvaluator" -> <| |> |>,
+            Wolfram`AgentTools`Server`$logFile                  = None,
+            Wolfram`AgentTools`Common`$clientSupportsUI         = False,
+            Wolfram`AgentTools`Common`$clientSupportsRoots      = False
+        },
+        {
+            Wolfram`AgentTools`Server`Local`Private`processRequest[ ],
+            Wolfram`AgentTools`Server`$clientName,
+            $Messages
+        }
+    ];
+
+VerificationTest[
+    stdioInitializeMessages[ "test-client" ],
+    { KeyValuePattern[ "result" -> KeyValuePattern[ "serverInfo" -> KeyValuePattern[ "name" -> "StdioTest" ] ] ], "test-client", { } },
+    SameTest -> MatchQ,
+    TestID   -> "ProcessRequest-Initialize-MessagesOff"
+]
+
+VerificationTest[
+    Rest @ stdioInitializeMessages[ "claude-ai" ],
+    { "claude-ai", Streams[ "stdout" ] },
+    SameTest -> MatchQ,
+    TestID   -> "ProcessRequest-Initialize-ClaudeAIKeepsMessages"
+]
+
+(* Messages are switched off before initialize is handled, so that the messages of building its result are dropped as
+   well: superQuiet writes messages to stderr when it cannot open its log file. Here initResponse records the value of
+   $Messages when it runs. *)
+VerificationTest[
+    Module[ { seen = { }, result },
+        result = Internal`InheritedBlock[ { Wolfram`AgentTools`Server`Shared`Private`initResponse },
+            DownValues @ Wolfram`AgentTools`Server`Shared`Private`initResponse = Prepend[
+                DownValues @ Wolfram`AgentTools`Server`Shared`Private`initResponse,
+                HoldPattern @ Wolfram`AgentTools`Server`Shared`Private`initResponse[ ___ ] :> Null /; (AppendTo[ seen, $Messages ]; False)
+            ];
+            stdioInitializeMessages[ "test-client" ]
+        ];
+        { result, DeleteDuplicates @ seen }
+    ],
+    {
+        { KeyValuePattern[ "result" -> KeyValuePattern[ "serverInfo" -> KeyValuePattern[ "name" -> "StdioTest" ] ] ], "test-client", { } },
+        { { } }
+    },
+    SameTest -> MatchQ,
+    TestID   -> "ProcessRequest-Initialize-MessagesOffBeforeHandling"
+]
+
+VerificationTest[
+    Block[
+        {
+            $Messages = Streams[ "stdout" ],
+            Wolfram`AgentTools`Server`$clientName          = None,
+            Wolfram`AgentTools`Server`$currentMCPServer    = MCPServerObject @ <| "Name" -> "StdioTest", "Location" -> None, "LLMEvaluator" -> <| |> |>,
+            Wolfram`AgentTools`Common`$clientSupportsUI    = False,
+            Wolfram`AgentTools`Common`$clientSupportsRoots = False
+        },
+        Wolfram`AgentTools`Common`handleMethod[
+            "initialize",
+            <| "params" -> <| "clientInfo" -> <| "name" -> "test-client" |> |> |>,
+            <| "jsonrpc" -> "2.0", "id" -> 0 |>
+        ];
+        { Wolfram`AgentTools`Server`$clientName, $Messages }
+    ],
+    { "test-client", Streams[ "stdout" ] },
+    SameTest -> MatchQ,
+    TestID   -> "HandleMethod-Initialize-KeepsMessages"
+]
+
+(* A malformed initialize message is answered without issuing messages: the socket transport handles it in a kernel
+   whose messages stay on. *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`AgentTools`Server`$clientName          = None,
+            Wolfram`AgentTools`Server`$currentMCPServer    = MCPServerObject @ <| "Name" -> "StdioTest", "Location" -> None, "LLMEvaluator" -> <| |> |>,
+            Wolfram`AgentTools`Common`$clientSupportsUI    = False,
+            Wolfram`AgentTools`Common`$clientSupportsRoots = False
+        },
+        Map[
+            {
+                Wolfram`AgentTools`Common`handleMethod[ "initialize", #, <| "jsonrpc" -> "2.0", "id" -> 0 |> ][ "result", "serverInfo", "name" ],
+                Wolfram`AgentTools`Server`$clientName
+            } &,
+            { <| "params" -> "x" |>, <| "params" -> <| "clientInfo" -> "oops" |> |> }
+        ]
+    ],
+    { { "StdioTest", None }, { "StdioTest", None } },
+    SameTest -> MatchQ,
+    TestID   -> "HandleMethod-Initialize-Malformed"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*runToolInitialization*)
 VerificationTest[
     $initTestValue = 0;

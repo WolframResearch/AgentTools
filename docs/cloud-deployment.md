@@ -425,7 +425,8 @@ returns an `HTTPResponse`:
 | Situation | Response |
 |-----------|----------|
 | `POST` request (has `id` + `method`) | `200` with the JSON-RPC result (content type negotiated from `Accept`). |
-| `POST` notification / response / `id -> Null` | `202` with an empty body. Notifications skip the modern `_meta` and header checks. |
+| `POST` notification / response / `id -> Null` | `202` with an empty body. Only `notifications/...` methods are dispatched: a request without an `id` (e.g. a `tools/call`) is not evaluated. Notifications skip the modern `_meta` and header checks. |
+| `POST` message that is none of these (e.g. an `id` with a non-string `method`) | `400`. |
 | Unknown method, legacy request | `200` with an in-band JSON-RPC `-32601` error. |
 | Unknown method, modern request (including `subscriptions/listen`) | `404` with a JSON-RPC `-32601` error. |
 | Internal / tool failure | `200` with an in-band JSON-RPC `-32603` error. |
@@ -473,6 +474,9 @@ a request, which the spec only recommends (SHOULD).
 - `Kernel/Server/Shared.wl` — transport-agnostic core shared with the local server (dual-era request
   handling via `handleRequest`, dispatch, tool/prompt resolution, result formatting,
   `initializeServerState`, legacy protocol-version negotiation)
+- `Kernel/Server/HTTP.wl` — Streamable HTTP helpers shared with the [socket server](socket-server.md) (request
+  accessors, `Accept` negotiation, the `MCP-Protocol-Version` check, the modern header checks
+  `modernHTTPRequestQ`/`modernHTTPRequestError`, `responseStatus`, `makeResponseString`)
 - `Assets/Cloud/` — landing page (`index.html` + `assets/`) and admin page (`admin.html`)
 - `Kernel/Messages.wl` — `CloudDeployFailed`, `NotCloudConnected`, `InvalidCloudTarget`
 - `Tests/CloudDeployment.wlt` — tests
