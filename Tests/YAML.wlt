@@ -382,7 +382,52 @@ VerificationTest[
     TestID   -> "ImportYAMLString-YAML11Directive"
 ]
 
-(* Trailing whitespace is only removed for the check above, not from the imported value *)
+(* Any number of spaces or tabs can come before the version, a byte order mark can come before the directive, and a
+   lone CR is a line break *)
+VerificationTest[
+    Quiet[ Wolfram`AgentTools`Common`catchAlways @ Wolfram`AgentTools`Common`importYAMLString[ # <> "\n---\nd: &d\n  provider: openai\nm:\n  <<: *d\n" ] ] & /@
+        { "%YAML  1.1", "%YAML\t1.1", "\:feff%YAML 1.1", "# comment\r%YAML 1.1" },
+    { Failure[ "AgentTools::InvalidYAMLFormat", _ ].. },
+    SameTest -> MatchQ,
+    TestID   -> "ImportYAMLString-YAML11DirectiveSpellings"
+]
+
+(* The built-in importer reads only the first document, and silently stops at a directive line, so the rest would be
+   lost when a config is written back. If the first document is empty, all of the config would be lost. *)
+VerificationTest[
+    Quiet[ Wolfram`AgentTools`Common`catchAlways @ Wolfram`AgentTools`Common`importYAMLString @ # ] & /@ {
+        "a: 1\n---\nb: 2\n",
+        "---\na: 1\n---\nb: 2\n",
+        "---\n---\na: 1\n",
+        "...\na: 1\n",
+        "\:feff...\na: 1\n",
+        "a: 1\r\n---\r\nb: 2\r\n",
+        "---\r\n---\r\na: 1\r\n",
+        "a: 1\r---\rb: 2\r",
+        "models:\n  - name: x\n%YAML 1.2\n  - name: y\n"
+    },
+    { Failure[ "AgentTools::InvalidYAMLFormat", _ ].. },
+    SameTest -> MatchQ,
+    TestID   -> "ImportYAMLString-MultipleDocuments"
+]
+
+(* A single document can start with "---" after blank lines, comments and directives, and a byte order mark is skipped *)
+VerificationTest[
+    Wolfram`AgentTools`Common`importYAMLString /@ {
+        "\:feffa: 1\n",
+        "# comment\n%YAML 1.2\n---\na: 1\n",
+        "--- # comment\r\na: 1\r\n",
+        "\:feff---\na: 1\n",
+        "\:feff# comment\n---\na: 1\n",
+        "# comment\r\n\r\n---\r\na: 1\r\n",
+        "a: |\n  ---\n  ...\n  %x\n"
+    },
+    { <| "a" -> 1 |>, <| "a" -> 1 |>, <| "a" -> 1 |>, <| "a" -> 1 |>, <| "a" -> 1 |>, <| "a" -> 1 |>, <| "a" -> "---\n...\n%x\n" |> },
+    SameTest -> Equal,
+    TestID   -> "ImportYAMLString-SingleDocument"
+]
+
+(* Trailing whitespace is only removed for the unclosed-quote check, not from the imported value *)
 VerificationTest[
     { Wolfram`AgentTools`Common`importYAMLString[ "a: \"ok\"\nb: 2\n\n" ], Wolfram`AgentTools`Common`importYAMLString[ "a: |\n  x\n" ] },
     { <| "a" -> "ok", "b" -> 2 |>, <| "a" -> "x\n" |> },

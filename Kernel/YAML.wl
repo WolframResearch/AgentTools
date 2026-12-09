@@ -9,7 +9,7 @@ Needs[ "Wolfram`AgentTools`Common`" ];
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
 (*Reading YAML*)
-(* YAML is read with the built-in YAML format. Only the first document of a multi-document stream is imported. *)
+(* YAML is read with the built-in YAML format. *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
@@ -48,8 +48,11 @@ importYAMLString // endDefinition;
 (*importYAMLText*)
 importYAMLText // beginDefinition;
 
-importYAMLText[ text_String, source_String ] :=
-    Module[ { data },
+importYAMLText[ text0_String, source_String ] :=
+    Module[ { text, data },
+        (* The checks in importableYAMLQ work on lines, so a byte order mark (which the built-in importer skips) is removed
+           first, and line breaks are normalized (the built-in importer treats CRLF and CR like LF) *)
+        text = StringReplace[ StringDelete[ text0, StartOfString ~~ "\:feff" ], "\r\n" | "\r" -> "\n" ];
         data = builtInYAMLImport @ text;
         If[ ! importableYAMLQ[ text, data ], throwFailure[ "InvalidYAMLFormat", source ] ];
         (* A document that is empty (or only has comments) imports as Null *)
@@ -81,14 +84,47 @@ importableYAMLQ[ text_String, data_ ] := And[
     (* This includes integers that don't fit in 64 bits, which import as $Failed within the data *)
     FreeQ[ data, $Failed ],
     (* The built-in importer ignores a %YAML 1.1 directive and does not apply YAML 1.1 merge keys ("<<: *anchor"), which
-       Continue's documentation suggests for its config.yaml *)
-    ! StringContainsQ[ text, StartOfLine ~~ "%YAML 1.1" ],
+       Continue's documentation suggests for its config.yaml. Any number of spaces or tabs can come before the version. *)
+    ! StringContainsQ[ text, StartOfLine ~~ "%YAML" ~~ (" " | "\t").. ~~ "1.1" ],
+    (* The built-in importer reads only the first document, so the others would be lost when the file is written back
+       (or all of the file, if the first document is empty) *)
+    singleDocumentQ @ text,
     (* The built-in importer (15.0 and 16.0) accepts a quoted string that is never closed if whitespace follows it, and
        the string swallows the rest of the document. Without the trailing whitespace, the import fails. *)
     FreeQ[ builtInYAMLImport @ StringDelete[ text, WhitespaceCharacter.. ~~ EndOfString ], $Failed ]
 ];
 
 importableYAMLQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*singleDocumentQ*)
+(* True if the document's content has no line that starts another document: a document marker ("---" or "...") or a
+   directive ("%"). The built-in importer silently stops reading at such a line. These lines can't be part of a scalar,
+   so this doesn't need to parse the YAML. A document that ends with "..." is refused too, which is simpler and unlikely
+   to matter. *)
+
+(* A line that can come before the "---" of the first document: a blank line, a comment, or a directive *)
+$$beforeDocument = (WhitespaceCharacter... ~~ ("" | ("#" ~~ ___))) | ("%" ~~ ___);
+
+(* The "---" line that starts a document, which can be followed by content *)
+$$documentStart = "---" ~~ ("" | ((" " | "\t") ~~ ___));
+
+(* A line that starts another document *)
+$$documentBoundary = $$documentStart | ("..." ~~ ("" | ((" " | "\t") ~~ ___))) | ("%" ~~ ___);
+
+singleDocumentQ // beginDefinition;
+
+singleDocumentQ[ text_String ] :=
+    Module[ { lines, body },
+        lines = StringSplit[ text, "\n", All ];
+        (* Skip the blank lines, comments and directives before the document, and the "---" that starts it *)
+        body = Drop[ lines, LengthWhile[ lines, StringMatchQ @ $$beforeDocument ] ];
+        If[ body =!= { } && StringMatchQ[ First @ body, $$documentStart ], body = Rest @ body ];
+        NoneTrue[ body, StringMatchQ @ $$documentBoundary ]
+    ];
+
+singleDocumentQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
