@@ -68,7 +68,7 @@ See [building.md](docs/building.md) for detailed instructions.
   - `ValidateAgentToolsPacletExtension.wl`: Validation of `"AgentTools"` [paclet extensions](docs/paclet-extensions.md)
   - `UIResources.wl`: [MCP Apps](docs/mcp-apps.md) UI resource registry, client capability detection, and shared notebook delivery helpers (`CloudDeploy` when cloud connected, the public notebook hosting API otherwise or as a fallback, and experimental inline embedding)
   - `Utilities.wl`: General-purpose helpers — LLMKit subscription checks, Chatbook version verification, and `toJSRegex` for converting ICU/PCRE patterns to ECMA 262 (used when sanitizing tool schema `"pattern"` fields)
-  - `YAML.wl`: YAML import/export helpers (`importYAML`, `importYAMLString`, `exportYAML`, `exportYAMLString`) used by YAML-based MCP clients (e.g. Goose)
+  - `YAML.wl`: YAML import/export helpers (`importYAML`, `importYAMLString`, `exportYAML`, `exportYAMLString`) built on the built-in YAML format and used by YAML-based MCP clients (Goose, Continue), plus `frontmatterYAMLString`, AgentTools' own YAML writer for the frontmatter of generated `SKILL.md` files (it quotes only where needed and keeps generated skills byte-identical, which the built-in exporter does not)
   - `Tools/`: Contains several files defining predefined MCP tools used by default servers. If tool schemas are modified, rebuild the agent skills (`wolframscript -f Scripts/BuildAgentSkills.wls`) and commit the updated `Assets/AgentSkills/`; a test in `Tests/AgentSkillsBuild.wlt` fails when the built skills are stale.
   - `Prompts/`: Contains files defining predefined [MCP prompts](docs/mcp-prompts.md) used by default servers
 - `Assets/`: Static assets bundled with the paclet

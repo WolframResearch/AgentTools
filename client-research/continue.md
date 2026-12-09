@@ -204,7 +204,7 @@ The two original blockers identified in the first pass of this research are no l
 
 | Original blocker | Status |
 |---|---|
-| Paclet had no YAML support | **Resolved.** [`Kernel/YAML.wl`](../Kernel/YAML.wl) (`importYAML`, `importYAMLString`, `exportYAML`, `exportYAMLString`) shipped with the Goose integration and round-trips comments/structure cleanly. |
+| Paclet had no YAML support | **Resolved.** [`Kernel/YAML.wl`](../Kernel/YAML.wl) (`importYAML`, `importYAMLString`, `exportYAML`, `exportYAMLString`) shipped with the Goose integration (now built on the built-in YAML format) and round-trips the data, but not comments or formatting. |
 | Array-shaped `mcpServers` with inline `name` field was a novel format | **Resolved.** `AugmentCodeIDE` already implements array-rooted upsert-by-name. The same algorithm (with the path one level deeper, under the `mcpServers` key) applies here. |
 
 ### Recommended approach: native YAML, not the JSON drop-in workaround

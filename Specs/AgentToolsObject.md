@@ -154,7 +154,7 @@ metadata:                       (only if present; values converted to strings)
 <Body>
 ```
 
-The frontmatter is produced with `exportYAMLString`; line endings are `\n`; the file ends with exactly one newline; content is written as UTF-8 bytes. Frontmatter (including `allowed-tools`) is passed through as given: installing a paclet is already the trust boundary (its MCP server code runs with the user's privileges).
+The frontmatter is produced with `frontmatterYAMLString` (AgentTools' own YAML writer, not the built-in YAML exporter, which quotes every key and string); line endings are `\n`; the file ends with exactly one newline; content is written as UTF-8 bytes. Frontmatter (including `allowed-tools`) is passed through as given: installing a paclet is already the trust boundary (its MCP server code runs with the user's privileges).
 
 ### Hashing
 
