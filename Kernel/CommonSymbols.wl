@@ -78,9 +78,10 @@ BeginPackage[ "Wolfram`AgentTools`Common`" ];
 `writeRawJSONString;
 `writeWXFFile;
 
-(* YAML support for Goose: *)
+(* YAML support for Goose, Continue, and SKILL.md frontmatter: *)
 `exportYAML;
 `exportYAMLString;
+`frontmatterYAMLString;
 `importYAML;
 `importYAMLString;
 

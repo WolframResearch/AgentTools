@@ -8,42 +8,19 @@ Needs[ "Wolfram`AgentTools`Common`" ];
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
-(*Source label*)
-(* Threaded through the parser via Block so that InvalidYAMLFormat failures
-   can report the resolved file path (when called via importYAML) instead of
-   the generic "<input>" placeholder. *)
-$yamlSource = "<input>";
-
-(* Threaded through the parser via Block so that parseScalar (which has no
-   line argument of its own and can be reached recursively from flow-construct
-   helpers) can attribute InvalidYAMLFormat failures to the originating line. *)
-$yamlLine = 0;
-
-(* Raw (unprocessed, only \r-stripped) input lines, threaded via Block so that
-   block scalar parsing can walk the original line text.  The preprocessed line
-   stream has already had comments stripped, so "#" characters inside the
-   scalar body would be lost if we used it. *)
-$yamlRawLines = { };
-
-(* ::**************************************************************************************************************:: *)
-(* ::Section::Closed:: *)
 (*Reading YAML*)
+(* YAML is read with the built-in YAML format. *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*importYAML*)
+(* Returns an empty mapping when the file is missing or empty *)
 importYAML // beginDefinition;
 
 importYAML[ file_ ] := Enclose[
-    Catch @ Module[ { path, content },
+    Module[ { path },
         path = ConfirmBy[ ExpandFileName @ file, StringQ, "Path" ];
-        If[ ! FileExistsQ @ path, Throw @ <| |> ];
-        content = ReadString @ path;
-        If[ content === EndOfFile || content === "", Throw @ <| |> ];
-        If[ ! StringQ @ content, Throw @ <| |> ];
-        Block[ { $yamlSource = path },
-            ConfirmMatch[ importYAMLString @ content, _Association | _List | <| |>, "Parsed" ]
-        ]
+        If[ FileExistsQ @ path, importYAMLText[ readUTF8File @ path, path ], <| |> ]
     ],
     throwInternalFailure
 ];
@@ -51,942 +28,103 @@ importYAML[ file_ ] := Enclose[
 importYAML // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*readUTF8File*)
+(* Returns $Failed if the file can't be read *)
+readUTF8File // beginDefinition;
+readUTF8File[ path_String ] :=
+    Replace[ ReadByteArray @ path, { EndOfFile -> "", b_ByteArray :> ByteArrayToString[ b, "UTF-8" ] } ];
+readUTF8File // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*importYAMLString*)
 importYAMLString // beginDefinition;
-
-importYAMLString[ s_String ] := Enclose[
-    Catch @ Module[ { rawLines, lines, value, finalPos },
-        rawLines = splitRawYAMLLines @ s;
-        lines = ConfirmMatch[ preprocessYAMLLines @ s, { ___Association }, "Lines" ];
-        If[ lines === { }, Throw @ <| |> ];
-        Block[ { $yamlRawLines = rawLines },
-            { value, finalPos } = ConfirmMatch[
-                parseYAMLBlock[ lines, 1, 0 ],
-                { _, _Integer },
-                "Block"
-            ]
-        ];
-        (* parseYAMLBlock can stop early on a sibling construct at the same
-           indent (e.g. a mapping followed by a top-level sequence).  Anything
-           left over is content we silently dropped, which would cause
-           round-trip writes to lose data -- treat it as a parse error. *)
-        If[ finalPos <= Length @ lines,
-            throwFailure[ "InvalidYAMLFormat", $yamlSource,
-                lines[[ finalPos, "Line" ]],
-                "unexpected trailing content: " <> lines[[ finalPos, "Text" ]]
-            ]
-        ];
-        Replace[ value, Null -> <| |> ]
-    ],
-    throwInternalFailure
-];
-
+importYAMLString[ s_String ] := importYAMLText[ s, "<input>" ];
 importYAMLString // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*splitRawYAMLLines*)
-(* Splits the input into raw lines with a trailing "\r" (from CRLF endings)
-   stripped but no other processing.  Shared between importYAMLString (for
-   block scalar lookups) and preprocessYAMLLines. *)
-splitRawYAMLLines // beginDefinition;
+(*importYAMLText*)
+importYAMLText // beginDefinition;
 
-splitRawYAMLLines[ s_String ] :=
-    StringDelete[ #, "\r" ~~ EndOfString ] & /@ StringSplit[ s, "\n", All ];
-
-splitRawYAMLLines // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*preprocessYAMLLines*)
-(* Splits the input into per-line records that include indentation, the
-   comment-stripped text, and the original line number.  Lines that become empty
-   after comment stripping are dropped -- the parser only ever sees content lines. *)
-preprocessYAMLLines // beginDefinition;
-
-preprocessYAMLLines[ s_String ] :=
-    Module[ { rawLines, processed },
-        rawLines = splitRawYAMLLines @ s;
-        processed = Catenate @ MapIndexed[
-            Function[ { rawLine, idx },
-                Module[ { withoutComment, indent, text },
-                    withoutComment = stripCommentOutsideQuotes @ rawLine;
-                    indent = countLeadingSpaces @ withoutComment;
-                    text = StringDelete[
-                        StringDrop[ withoutComment, indent ],
-                        Whitespace.. ~~ EndOfString
-                    ];
-                    If[ text === "",
-                        { },
-                        splitInlineSequenceMapping[ indent, text, First @ idx ]
-                    ]
-                ]
-            ],
-            rawLines
-        ];
-        processed
+importYAMLText[ text0_String, source_String ] :=
+    Module[ { text, data },
+        (* The checks in importableYAMLQ work on lines, so a byte order mark (which the built-in importer skips) is removed
+           first, and line breaks are normalized (the built-in importer treats CRLF and CR like LF) *)
+        text = StringReplace[ StringDelete[ text0, StartOfString ~~ "\:feff" ], "\r\n" | "\r" -> "\n" ];
+        data = builtInYAMLImport @ text;
+        If[ ! importableYAMLQ[ text, data ], throwFailure[ "InvalidYAMLFormat", source ] ];
+        (* A document that is empty (or only has comments) imports as Null *)
+        Replace[ data, Null -> <| |> ]
     ];
 
-preprocessYAMLLines // endDefinition;
+importYAMLText[ $Failed, source_String ] := throwFailure[ "InvalidYAMLFormat", source ];
+
+importYAMLText // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*splitInlineSequenceMapping*)
-(* If a line is "- key: value", split it into a "-" line at the original indent
-   plus a "key: value" line at indent+2.  This lets the existing block parser
-   handle inline sequence-mapping items uniformly via the explicit "-" form. *)
-splitInlineSequenceMapping // beginDefinition;
-
-splitInlineSequenceMapping[ indent_Integer, text_String, lineNum_Integer ] :=
-    Module[ { rest },
-        If[ ! StringStartsQ[ text, "- " ],
-            { <| "Indent" -> indent, "Text" -> text, "Line" -> lineNum |> },
-            rest = StringTrim @ StringDrop[ text, 2 ];
-            If[ inlineMappingValueQ @ rest,
-                {
-                    <| "Indent" -> indent,     "Text" -> "-",  "Line" -> lineNum |>,
-                    <| "Indent" -> indent + 2, "Text" -> rest, "Line" -> lineNum |>
-                },
-                { <| "Indent" -> indent, "Text" -> text, "Line" -> lineNum |> }
-            ]
-        ]
-    ];
-
-splitInlineSequenceMapping // endDefinition;
+(*builtInYAMLImport*)
+(* ImportString reads its string argument as UTF-8 bytes (so a decoded character in U+0080-U+00FF, like an accented
+   letter, fails to import), so the string is imported as bytes instead. The built-in importer's messages are suppressed,
+   since InvalidYAMLFormat is issued instead. *)
+builtInYAMLImport // beginDefinition;
+builtInYAMLImport[ text_String ] := Quiet @ ImportByteArray[ StringToByteArray[ text, "UTF-8" ], "YAML" ];
+builtInYAMLImport // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*inlineMappingValueQ*)
-(* True when the text after "- " on a sequence line looks like a mapping line
-   ("key: value") that should start an inline mapping rather than be parsed as
-   a scalar.  Quoted strings, flow constructs, and nested sequences (leading
-   "-") all stay as scalars. *)
-inlineMappingValueQ // beginDefinition;
-inlineMappingValueQ[ "" ] := False;
-inlineMappingValueQ[ text_String ] :=
-    Which[
-        StringStartsQ[ text, "\"" | "'" | "[" | "{" | "-" | "?" ], False,
-        IntegerQ @ findUnquotedColon @ text, True,
-        True, False
-    ];
-inlineMappingValueQ // endDefinition;
+(*importableYAMLQ*)
+(* False if the import failed, or if the built-in importer accepted a document that can't be written back faithfully.
+   The YAML of a user's MCP client configuration is written back after a change, so this keeps their data safe. *)
+importableYAMLQ // beginDefinition;
 
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*countLeadingSpaces*)
-countLeadingSpaces // beginDefinition;
-countLeadingSpaces[ s_String ] := Length @ TakeWhile[ Characters @ s, # === " " & ];
-countLeadingSpaces // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*stripCommentOutsideQuotes*)
-(* Removes any "# ..." trailing comment that lives outside of single- or double-quoted
-   spans, leaving the rest of the line untouched.  Backslash escapes inside double
-   quotes are honored so that the closing quote isn't misidentified. *)
-stripCommentOutsideQuotes // beginDefinition;
-
-stripCommentOutsideQuotes[ s_String ] := Enclose[
-    Module[ { chars, n, i, ch, prev, inSingle, inDouble, out },
-        chars    = Characters @ s;
-        n        = Length @ chars;
-        out      = Internal`Bag[ ];
-        inSingle = False;
-        inDouble = False;
-        prev     = "";
-        i = 1;
-        While[ i <= n,
-            ch = chars[[ i ]];
-            Which[
-                inDouble && ch === "\\" && i < n,
-                    Internal`StuffBag[ out, ch ];
-                    Internal`StuffBag[ out, chars[[ i + 1 ]] ];
-                    prev = chars[[ i + 1 ]];
-                    i += 2;
-                    Continue[ ],
-                inDouble && ch === "\"",
-                    inDouble = False;
-                    Internal`StuffBag[ out, ch ],
-                inDouble,
-                    Internal`StuffBag[ out, ch ],
-                (* "'" inside a single-quoted scalar is escaped as "''" -- consume
-                   both quotes and remain inside the single-quoted span. *)
-                inSingle && ch === "'" && i < n && chars[[ i + 1 ]] === "'",
-                    Internal`StuffBag[ out, ch ];
-                    Internal`StuffBag[ out, chars[[ i + 1 ]] ];
-                    prev = chars[[ i + 1 ]];
-                    i += 2;
-                    Continue[ ],
-                inSingle && ch === "'",
-                    inSingle = False;
-                    Internal`StuffBag[ out, ch ],
-                inSingle,
-                    Internal`StuffBag[ out, ch ],
-                ch === "\"",
-                    inDouble = True;
-                    Internal`StuffBag[ out, ch ],
-                ch === "'",
-                    inSingle = True;
-                    Internal`StuffBag[ out, ch ],
-                ch === "#" && (prev === "" || prev === " " || prev === "\t"),
-                    Break[ ],
-                True,
-                    Internal`StuffBag[ out, ch ]
-            ];
-            prev = ch;
-            i++
-        ];
-        StringJoin @ Internal`BagPart[ out, All ]
-    ],
-    throwInternalFailure
+importableYAMLQ[ text_String, data_ ] := And[
+    (* This includes integers that don't fit in 64 bits, which import as $Failed within the data *)
+    FreeQ[ data, $Failed ],
+    (* The built-in importer ignores a %YAML 1.1 directive and does not apply YAML 1.1 merge keys ("<<: *anchor"), which
+       Continue's documentation suggests for its config.yaml. Any number of spaces or tabs can come before the version. *)
+    ! StringContainsQ[ text, StartOfLine ~~ "%YAML" ~~ (" " | "\t").. ~~ "1.1" ],
+    (* The built-in importer reads only the first document, so the others would be lost when the file is written back
+       (or all of the file, if the first document is empty) *)
+    singleDocumentQ @ text,
+    (* The built-in importer (15.0 and 16.0) accepts a quoted string that is never closed if whitespace follows it, and
+       the string swallows the rest of the document. Without the trailing whitespace, the import fails. *)
+    FreeQ[ builtInYAMLImport @ StringDelete[ text, WhitespaceCharacter.. ~~ EndOfString ], $Failed ]
 ];
 
-stripCommentOutsideQuotes // endDefinition;
+importableYAMLQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*parseYAMLBlock*)
-(* Dispatch a block starting at index `pos` whose lines must have indent >= minIndent.
-   Returns { value, nextPos }.  The block kind (mapping vs sequence) is decided by
-   the first content line: lines that begin with "- " (or are exactly "-") are
-   sequences; everything else is a mapping. *)
-parseYAMLBlock // beginDefinition;
+(* ::Subsubsection::Closed:: *)
+(*singleDocumentQ*)
+(* True if the document's content has no line that starts another document: a document marker ("---" or "...") or a
+   directive ("%"). The built-in importer silently stops reading at such a line. These lines can't be part of a scalar,
+   so this doesn't need to parse the YAML. A document that ends with "..." is refused too, which is simpler and unlikely
+   to matter. *)
 
-parseYAMLBlock[ lines_List, pos_Integer, minIndent_Integer ] :=
-    Which[
-        pos > Length @ lines,
-            { Null, pos },
-        lines[[ pos, "Indent" ]] < minIndent,
-            { Null, pos },
-        sequenceLineQ @ lines[[ pos, "Text" ]],
-            parseYAMLSequence[ lines, pos, lines[[ pos, "Indent" ]] ],
-        True,
-            parseYAMLMapping[ lines, pos, lines[[ pos, "Indent" ]] ]
+(* A line that can come before the "---" of the first document: a blank line, a comment, or a directive *)
+$$beforeDocument = (WhitespaceCharacter... ~~ ("" | ("#" ~~ ___))) | ("%" ~~ ___);
+
+(* The "---" line that starts a document, which can be followed by content *)
+$$documentStart = "---" ~~ ("" | ((" " | "\t") ~~ ___));
+
+(* A line that starts another document *)
+$$documentBoundary = $$documentStart | ("..." ~~ ("" | ((" " | "\t") ~~ ___))) | ("%" ~~ ___);
+
+singleDocumentQ // beginDefinition;
+
+singleDocumentQ[ text_String ] :=
+    Module[ { lines, body },
+        lines = StringSplit[ text, "\n", All ];
+        (* Skip the blank lines, comments and directives before the document, and the "---" that starts it *)
+        body = Drop[ lines, LengthWhile[ lines, StringMatchQ @ $$beforeDocument ] ];
+        If[ body =!= { } && StringMatchQ[ First @ body, $$documentStart ], body = Rest @ body ];
+        NoneTrue[ body, StringMatchQ @ $$documentBoundary ]
     ];
 
-parseYAMLBlock // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*sequenceLineQ*)
-sequenceLineQ // beginDefinition;
-sequenceLineQ[ "-" ] := True;
-sequenceLineQ[ s_String ] := StringStartsQ[ s, "- " ];
-sequenceLineQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*blockScalarHeaderQ*)
-(* Recognize the header tokens that introduce a literal ("|") or folded (">")
-   block scalar, with optional chomping indicator.  Explicit indentation
-   indicators (e.g. "|2") are not currently supported. *)
-blockScalarHeaderQ // beginDefinition;
-blockScalarHeaderQ[ "|" | ">" | "|-" | "|+" | ">-" | ">+" ] := True;
-blockScalarHeaderQ[ _ ] := False;
-blockScalarHeaderQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*parseYAMLMapping*)
-parseYAMLMapping // beginDefinition;
-
-parseYAMLMapping[ lines_List, startPos_Integer, blockIndent_Integer ] := Enclose[
-    Module[ { pos, result, line, text, key, valueText, value, nextPos },
-        pos    = startPos;
-        result = <| |>;
-
-        While[ pos <= Length @ lines,
-            line = lines[[ pos ]];
-
-            (* Stop on dedent or sequence marker at parent indent *)
-            If[ line[ "Indent" ] < blockIndent, Break[ ] ];
-            If[ line[ "Indent" ] > blockIndent,
-                throwFailure[ "InvalidYAMLFormat", $yamlSource, line[ "Line" ],
-                    "unexpected indentation: " <> line[ "Text" ]
-                ]
-            ];
-
-            text = line[ "Text" ];
-            If[ sequenceLineQ @ text, Break[ ] ];
-
-            { key, valueText } = ConfirmMatch[
-                parseMappingLine[ text, line[ "Line" ] ],
-                { _String, _String },
-                "MappingLine"
-            ];
-
-            pos++;
-
-            Which[
-                (* Empty value -- either a child block on the next lines, or Null *)
-                valueText === "",
-                    Which[
-                        (* Indented child block at strictly greater indent *)
-                        pos <= Length @ lines && lines[[ pos, "Indent" ]] > blockIndent,
-                            { value, nextPos } = ConfirmMatch[
-                                parseYAMLBlock[ lines, pos, lines[[ pos, "Indent" ]] ],
-                                { _, _Integer },
-                                "ChildBlock"
-                            ];
-                            pos = nextPos,
-                        (* Compact block sequence: YAML 1.2 allows sequence items
-                           to sit at the same indent as the parent mapping key,
-                           e.g. the widely used GitHub Actions `steps:` layout. *)
-                        pos <= Length @ lines && lines[[ pos, "Indent" ]] === blockIndent && sequenceLineQ @ lines[[ pos, "Text" ]],
-                            { value, nextPos } = ConfirmMatch[
-                                parseYAMLSequence[ lines, pos, blockIndent ],
-                                { _, _Integer },
-                                "CompactSeq"
-                            ];
-                            pos = nextPos,
-                        True,
-                            value = Null
-                    ],
-                (* Block scalar header "|", ">", "|-", "|+", ">-", ">+" *)
-                blockScalarHeaderQ @ valueText,
-                    { value, nextPos } = ConfirmMatch[
-                        parseBlockScalar[ lines, pos, blockIndent, valueText, line[ "Line" ] ],
-                        { _String, _Integer },
-                        "BlockScalar"
-                    ];
-                    pos = nextPos,
-                (* Ordinary scalar on the same line as the key *)
-                True,
-                    value = Block[ { $yamlLine = line[ "Line" ] }, parseScalar @ valueText ]
-            ];
-
-            result[ key ] = value
-        ];
-
-        { result, pos }
-    ],
-    throwInternalFailure
-];
-
-parseYAMLMapping // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*parseMappingLine*)
-(* Splits a "key: value" line into { key, valueText }.  Handles unquoted, double-
-   quoted, and single-quoted keys.  Trailing whitespace on the value is stripped
-   (the parent already trimmed the line). *)
-parseMappingLine // beginDefinition;
-
-parseMappingLine[ text_String, lineNum_ ] :=
-    Module[ { key, valueText, colonPos },
-        Which[
-            (* Double-quoted key *)
-            StringStartsQ[ text, "\"" ],
-                Module[ { close },
-                    close = findClosingQuote[ text, "\"", 2 ];
-                    If[ close === Missing[ ],
-                        throwFailure[ "InvalidYAMLFormat", $yamlSource, lineNum, "unterminated quoted key: " <> text ]
-                    ];
-                    key = unescapeDoubleQuoted @ StringTake[ text, { 2, close - 1 } ];
-                    If[ close >= StringLength @ text || StringTake[ text, { close + 1, close + 1 } ] =!= ":",
-                        throwFailure[ "InvalidYAMLFormat", $yamlSource, lineNum, "expected ':' after quoted key: " <> text ]
-                    ];
-                    valueText = StringTrim @ StringDrop[ text, close + 1 ]
-                ],
-            (* Single-quoted key *)
-            StringStartsQ[ text, "'" ],
-                Module[ { close },
-                    close = findClosingQuote[ text, "'", 2 ];
-                    If[ close === Missing[ ],
-                        throwFailure[ "InvalidYAMLFormat", $yamlSource, lineNum, "unterminated quoted key: " <> text ]
-                    ];
-                    key = unescapeSingleQuoted @ StringTake[ text, { 2, close - 1 } ];
-                    If[ close >= StringLength @ text || StringTake[ text, { close + 1, close + 1 } ] =!= ":",
-                        throwFailure[ "InvalidYAMLFormat", $yamlSource, lineNum, "expected ':' after quoted key: " <> text ]
-                    ];
-                    valueText = StringTrim @ StringDrop[ text, close + 1 ]
-                ],
-            (* Unquoted key -- split on the first ":" not inside flow brackets *)
-            True,
-                colonPos = findUnquotedColon @ text;
-                If[ colonPos === Missing[ ],
-                    throwFailure[ "InvalidYAMLFormat", $yamlSource, lineNum, "expected ':' in mapping line: " <> text ]
-                ];
-                key = StringTrim @ StringTake[ text, colonPos - 1 ];
-                valueText = StringTrim @ StringDrop[ text, colonPos ]
-        ];
-        { key, valueText }
-    ];
-
-parseMappingLine // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*findUnquotedColon*)
-(* Returns the 1-based index of the first ":" outside of any quoted span or flow
-   bracket, or Missing[] if none exists. *)
-findUnquotedColon // beginDefinition;
-
-findUnquotedColon[ s_String ] :=
-    Catch @ Module[ { chars, n, i, ch, inSingle, inDouble, depth },
-        chars    = Characters @ s;
-        n        = Length @ chars;
-        inSingle = False;
-        inDouble = False;
-        depth    = 0;
-        i = 1;
-        While[ i <= n,
-            ch = chars[[ i ]];
-            Which[
-                inDouble && ch === "\\" && i < n, i += 2; Continue[ ],
-                inDouble && ch === "\"", inDouble = False,
-                inDouble, Null,
-                inSingle && ch === "'", inSingle = False,
-                inSingle, Null,
-                ch === "\"", inDouble = True,
-                ch === "'", inSingle = True,
-                ch === "[" || ch === "{", depth++,
-                ch === "]" || ch === "}", depth--,
-                ch === ":" && depth === 0, Throw @ i
-            ];
-            i++
-        ];
-        Missing[ ]
-    ];
-
-findUnquotedColon // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*findClosingQuote*)
-findClosingQuote // beginDefinition;
-
-findClosingQuote[ s_String, quote_String, startIdx_Integer ] :=
-    Catch @ Module[ { chars, n, i, ch },
-        chars = Characters @ s;
-        n     = Length @ chars;
-        i     = startIdx;
-        While[ i <= n,
-            ch = chars[[ i ]];
-            (* "\"" inside a double-quoted scalar is escaped as \" *)
-            If[ quote === "\"" && ch === "\\" && i < n, i += 2; Continue[ ] ];
-            (* "'" inside a single-quoted scalar is escaped as '' (the only escape) *)
-            If[ quote === "'" && ch === "'" && i < n && chars[[ i + 1 ]] === "'", i += 2; Continue[ ] ];
-            If[ ch === quote, Throw @ i ];
-            i++
-        ];
-        Missing[ ]
-    ];
-
-findClosingQuote // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*findMatchingFlowClose*)
-(* Returns the 1-based index of the close bracket that matches the open bracket
-   at openIdx, treating quoted spans as opaque and tracking nested [/{ depth.
-   Returns Missing[] if no matching close exists or the matching close has the
-   wrong shape (e.g. opened with "[" but closed with "}"). *)
-findMatchingFlowClose // beginDefinition;
-
-findMatchingFlowClose[ s_String, openIdx_Integer ] :=
-    Catch @ Module[ { chars, n, close, depth, inSingle, inDouble, i, ch },
-        chars    = Characters @ s;
-        n        = Length @ chars;
-        close    = If[ chars[[ openIdx ]] === "[", "]", "}" ];
-        depth    = 0;
-        inSingle = False;
-        inDouble = False;
-        i = openIdx;
-        While[ i <= n,
-            ch = chars[[ i ]];
-            Which[
-                inDouble && ch === "\\" && i < n, i += 2; Continue[ ],
-                inDouble && ch === "\"", inDouble = False,
-                inDouble, Null,
-                inSingle && ch === "'", inSingle = False,
-                inSingle, Null,
-                ch === "\"", inDouble = True,
-                ch === "'", inSingle = True,
-                ch === "[" || ch === "{", depth++,
-                ch === "]" || ch === "}",
-                    depth--;
-                    If[ depth === 0,
-                        Throw @ If[ ch === close, i, Missing[ ] ]
-                    ]
-            ];
-            i++
-        ];
-        Missing[ ]
-    ];
-
-findMatchingFlowClose // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*parseYAMLSequence*)
-parseYAMLSequence // beginDefinition;
-
-parseYAMLSequence[ lines_List, startPos_Integer, blockIndent_Integer ] := Enclose[
-    Module[ { pos, result, line, text, valueText, value, nextPos },
-        pos    = startPos;
-        result = { };
-
-        While[ pos <= Length @ lines,
-            line = lines[[ pos ]];
-            If[ line[ "Indent" ] < blockIndent, Break[ ] ];
-            If[ line[ "Indent" ] > blockIndent,
-                throwFailure[ "InvalidYAMLFormat", $yamlSource, line[ "Line" ],
-                    "unexpected indentation in sequence: " <> line[ "Text" ]
-                ]
-            ];
-            text = line[ "Text" ];
-            If[ ! sequenceLineQ @ text, Break[ ] ];
-
-            If[ text === "-",
-                pos++;
-                If[ pos <= Length @ lines && lines[[ pos ]][ "Indent" ] > blockIndent,
-                    { value, nextPos } = ConfirmMatch[
-                        parseYAMLBlock[ lines, pos, lines[[ pos ]][ "Indent" ] ],
-                        { _, _Integer },
-                        "SeqChild"
-                    ];
-                    pos = nextPos,
-                    value = Null
-                ],
-                valueText = StringTrim @ StringDrop[ text, 2 ];
-                pos++;
-                If[ blockScalarHeaderQ @ valueText,
-                    { value, nextPos } = ConfirmMatch[
-                        parseBlockScalar[ lines, pos, blockIndent, valueText, line[ "Line" ] ],
-                        { _String, _Integer },
-                        "BlockScalar"
-                    ];
-                    pos = nextPos,
-                    value = Block[ { $yamlLine = line[ "Line" ] }, parseScalar @ valueText ]
-                ]
-            ];
-
-            AppendTo[ result, value ]
-        ];
-
-        { result, pos }
-    ],
-    throwInternalFailure
-];
-
-parseYAMLSequence // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*parseBlockScalar*)
-(* Parses a literal ("|") or folded (">") block scalar.  parentIndent is the
-   indent of the line that bore the block header; content lines must sit at
-   indent > parentIndent.  We walk $yamlRawLines rather than the preprocessed
-   stream because the preprocessor has already stripped comments, and body
-   content like "# heading" must be preserved verbatim.  Returns
-   { content, newPos }, where newPos is the next position in the preprocessed
-   stream past every line that belongs to the scalar body. *)
-parseBlockScalar // beginDefinition;
-
-parseBlockScalar[ lines_List, pos_Integer, parentIndent_Integer, header_String, headerLineNum_Integer ] := Enclose[
-    Module[ { style, chomping, rawLines, n, baseIndent, contentLines, i, lastIdx, body, content, newPos },
-        style    = StringTake[ header, 1 ];
-        chomping = Which[
-            StringContainsQ[ header, "-" ], "strip",
-            StringContainsQ[ header, "+" ], "keep",
-            True,                           "clip"
-        ];
-        rawLines = $yamlRawLines;
-        n        = Length @ rawLines;
-
-        (* Find base indent: the indent of the first non-blank line whose
-           indent is strictly greater than parentIndent.  Blank lines above
-           that first content line belong to the scalar body but don't
-           contribute to the base indent. *)
-        baseIndent = Missing[ ];
-        i          = headerLineNum + 1;
-        While[ i <= n,
-            If[ blankRawLineQ @ rawLines[[ i ]],
-                i++;
-                Continue[ ]
-            ];
-            With[ { leading = countLeadingSpaces @ rawLines[[ i ]] },
-                If[ leading > parentIndent, baseIndent = leading ];
-                Break[ ]
-            ]
-        ];
-
-        If[ MissingQ @ baseIndent,
-            (* No content at sufficient indent -- empty block scalar *)
-            { "", pos },
-            (* Collect content lines until we hit a non-blank line whose
-               indent drops below baseIndent (or EOF). *)
-            contentLines = { };
-            lastIdx      = headerLineNum;
-            i            = headerLineNum + 1;
-            While[ i <= n,
-                With[ { raw = rawLines[[ i ]] },
-                    Which[
-                        blankRawLineQ @ raw,
-                            AppendTo[ contentLines, "" ];
-                            lastIdx = i;
-                            i++,
-                        countLeadingSpaces[ raw ] < baseIndent,
-                            Break[ ],
-                        True,
-                            AppendTo[ contentLines, StringDrop[ raw, baseIndent ] ];
-                            lastIdx = i;
-                            i++
-                    ]
-                ]
-            ];
-
-            body = If[ style === ">",
-                foldBlockScalarLines @ contentLines,
-                StringRiffle[ contentLines, "\n" ]
-            ];
-            content = applyBlockScalarChomping[ body, chomping ];
-
-            (* Advance pos past every preprocessed line whose raw line index
-               falls within the scalar body. *)
-            newPos = pos;
-            While[ newPos <= Length @ lines && lines[[ newPos, "Line" ]] <= lastIdx,
-                newPos++
-            ];
-
-            { content, newPos }
-        ]
-    ],
-    throwInternalFailure
-];
-
-parseBlockScalar // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*blankRawLineQ*)
-blankRawLineQ // beginDefinition;
-blankRawLineQ[ s_String ] := StringTrim[ s ] === "";
-blankRawLineQ // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*stripTrailingNewlines*)
-stripTrailingNewlines // beginDefinition;
-stripTrailingNewlines[ s_String ] := StringReplace[ s, "\n".. ~~ EndOfString -> "" ];
-stripTrailingNewlines // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*applyBlockScalarChomping*)
-(* Applies one of the three YAML chomping indicators to the assembled body:
-     "strip" (trailing "-"):  remove every trailing newline
-     "clip"  (default):       keep exactly one trailing newline when body has
-                              any non-newline content, otherwise empty
-     "keep"  (trailing "+"):  preserve trailing empty lines and append the
-                              final terminator *)
-applyBlockScalarChomping // beginDefinition;
-
-applyBlockScalarChomping[ body_String, "strip" ] := stripTrailingNewlines @ body;
-
-applyBlockScalarChomping[ body_String, "clip" ] :=
-    With[ { stripped = stripTrailingNewlines @ body },
-        If[ stripped === "", "", stripped <> "\n" ]
-    ];
-
-applyBlockScalarChomping[ body_String, "keep" ] :=
-    If[ body === "", "", body <> "\n" ];
-
-applyBlockScalarChomping // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*foldBlockScalarLines*)
-(* Implements a simplified folded-scalar rule: runs of consecutive non-empty
-   lines are joined with single spaces, and blank lines are preserved as
-   literal newlines.  We don't implement the "more-indented preserved" rule
-   from the YAML spec because none of the workflow files in this repo rely
-   on it, and the omission only affects unusual mixed-indent content. *)
-foldBlockScalarLines // beginDefinition;
-
-foldBlockScalarLines[ { } ] := "";
-
-foldBlockScalarLines[ lines_List ] :=
-    Module[ { bag, inRun },
-        bag   = Internal`Bag[ ];
-        inRun = False;
-        Do[
-            If[ lines[[ i ]] === "",
-                Internal`StuffBag[ bag, "\n" ];
-                inRun = False,
-                If[ inRun, Internal`StuffBag[ bag, " " ] ];
-                Internal`StuffBag[ bag, lines[[ i ]] ];
-                inRun = True
-            ],
-            { i, 1, Length @ lines }
-        ];
-        StringJoin @ Internal`BagPart[ bag, All ]
-    ];
-
-foldBlockScalarLines // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*parseScalar*)
-(* Parses a scalar token (the value text on a "key: value" line, or a flow item).
-   Handles quoted strings, flow sequences, flow mappings, and YAML literals
-   (true/false/null/integer/float).  Falls back to treating the value as a plain
-   string. *)
-parseScalar // beginDefinition;
-
-parseScalar[ "" ] := Null;
-
-parseScalar[ s_String ] := Enclose[
-    Module[ { trimmed, len },
-        trimmed = StringTrim @ s;
-        len     = StringLength @ trimmed;
-        Which[
-            trimmed === "", Null,
-            StringStartsQ[ trimmed, "\"" ],
-                requireClosedQuotedScalar[ trimmed, "\"", len ];
-                unescapeDoubleQuoted @ StringTake[ trimmed, { 2, -2 } ],
-            StringStartsQ[ trimmed, "'" ],
-                requireClosedQuotedScalar[ trimmed, "'", len ];
-                unescapeSingleQuoted @ StringTake[ trimmed, { 2, -2 } ],
-            StringStartsQ[ trimmed, "[" ],
-                requireClosedFlowConstruct[ trimmed, "sequence", len ];
-                parseFlowSequence @ trimmed,
-            StringStartsQ[ trimmed, "{" ],
-                requireClosedFlowConstruct[ trimmed, "mapping", len ];
-                parseFlowMapping @ trimmed,
-            trimmed === "true" || trimmed === "True" || trimmed === "TRUE", True,
-            trimmed === "false" || trimmed === "False" || trimmed === "FALSE", False,
-            trimmed === "null" || trimmed === "Null" || trimmed === "NULL" || trimmed === "~", Null,
-            integerStringQ @ trimmed, ToExpression @ trimmed,
-            floatStringQ @ trimmed, parseFloatString @ trimmed,
-            True, trimmed
-        ]
-    ],
-    throwInternalFailure
-];
-
-parseScalar // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*requireClosedQuotedScalar*)
-(* Reject quoted scalars that have no closing quote, or that have content past
-   the closing quote.  Currently $yamlLine is set by the block parsers before
-   each parseScalar call, so the failure can point at the originating line. *)
-requireClosedQuotedScalar // beginDefinition;
-
-requireClosedQuotedScalar[ trimmed_String, quote_String, len_Integer ] :=
-    Module[ { close, label },
-        close = findClosingQuote[ trimmed, quote, 2 ];
-        label = If[ quote === "\"", "double-quoted", "single-quoted" ];
-        If[ close === Missing[ ],
-            throwFailure[ "InvalidYAMLFormat", $yamlSource, $yamlLine,
-                "unterminated " <> label <> " scalar: " <> trimmed
-            ]
-        ];
-        If[ close =!= len,
-            throwFailure[ "InvalidYAMLFormat", $yamlSource, $yamlLine,
-                "unexpected content after " <> label <> " scalar: " <> trimmed
-            ]
-        ]
-    ];
-
-requireClosedQuotedScalar // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*requireClosedFlowConstruct*)
-(* Reject flow sequences/mappings whose opening "[" or "{" has no matching close,
-   has a mismatched close, or has trailing content past the close. *)
-requireClosedFlowConstruct // beginDefinition;
-
-requireClosedFlowConstruct[ trimmed_String, label_String, len_Integer ] :=
-    Module[ { close },
-        close = findMatchingFlowClose[ trimmed, 1 ];
-        If[ close === Missing[ ],
-            throwFailure[ "InvalidYAMLFormat", $yamlSource, $yamlLine,
-                "unterminated flow " <> label <> ": " <> trimmed
-            ]
-        ];
-        If[ close =!= len,
-            throwFailure[ "InvalidYAMLFormat", $yamlSource, $yamlLine,
-                "unexpected content after flow " <> label <> ": " <> trimmed
-            ]
-        ]
-    ];
-
-requireClosedFlowConstruct // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*integerStringQ / floatStringQ*)
-integerStringQ // beginDefinition;
-integerStringQ[ s_String ] := StringMatchQ[ s, ("-"|"+"|"") ~~ DigitCharacter.. ];
-integerStringQ // endDefinition;
-
-floatStringQ // beginDefinition;
-floatStringQ[ s_String ] := StringMatchQ[ s,
-    ("-"|"+"|"") ~~ Alternatives[
-        DigitCharacter.. ~~ "." ~~ DigitCharacter... ~~ ((("e"|"E") ~~ ("-"|"+"|"") ~~ DigitCharacter..) | ""),
-        DigitCharacter.. ~~ ("e"|"E") ~~ ("-"|"+"|"") ~~ DigitCharacter..
-    ]
-];
-floatStringQ // endDefinition;
-
-(* Convert a YAML-style float string to a Real.  YAML uses "e"/"E" for the
-   exponent (including exponent-only forms like "1e3"); Wolfram Language uses
-   "*^", so the conversion goes through a StringReplace before ToExpression.
-   The final N ensures exponent-only forms whose mantissa is integer-shaped
-   ("1e3" -> "1*^3" -> 1000) come back as a Real rather than an Integer. *)
-parseFloatString // beginDefinition;
-parseFloatString[ s_String ] := N @ ToExpression @ StringReplace[ s, ("e"|"E") -> "*^" ];
-parseFloatString // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*unescapeDoubleQuoted*)
-unescapeDoubleQuoted // beginDefinition;
-
-unescapeDoubleQuoted[ s_String ] :=
-    StringReplace[ s, {
-        "\\\\" -> "\\",
-        "\\\"" -> "\"",
-        "\\n"  -> "\n",
-        "\\t"  -> "\t",
-        "\\r"  -> "\r",
-        "\\/"  -> "/"
-    } ];
-
-unescapeDoubleQuoted // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*unescapeSingleQuoted*)
-(* In YAML single-quoted strings, the only escape is "''" -> "'" *)
-unescapeSingleQuoted // beginDefinition;
-unescapeSingleQuoted[ s_String ] := StringReplace[ s, "''" -> "'" ];
-unescapeSingleQuoted // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*parseFlowSequence*)
-parseFlowSequence // beginDefinition;
-
-parseFlowSequence[ s_String ] := Enclose[
-    Module[ { inner, items },
-        inner = StringTrim @ StringTake[ s, { 2, -2 } ];
-        If[ inner === "",
-            { },
-            items = ConfirmMatch[ splitFlowElements @ inner, { __String }, "Items" ];
-            parseScalar /@ items
-        ]
-    ],
-    throwInternalFailure
-];
-
-parseFlowSequence // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsection::Closed:: *)
-(*parseFlowMapping*)
-parseFlowMapping // beginDefinition;
-
-parseFlowMapping[ s_String ] := Enclose[
-    Module[ { inner, items, result },
-        inner = StringTrim @ StringTake[ s, { 2, -2 } ];
-        If[ inner === "",
-            <| |>,
-            items = ConfirmMatch[ splitFlowElements @ inner, { __String }, "Items" ];
-            result = <| |>;
-            Scan[
-                Function[ item,
-                    Module[ { key, valueText },
-                        { key, valueText } = parseMappingLine[ item, $yamlLine ];
-                        result[ key ] = parseScalar @ valueText
-                    ]
-                ],
-                items
-            ];
-            result
-        ]
-    ],
-    throwInternalFailure
-];
-
-parseFlowMapping // endDefinition;
-
-(* ::**************************************************************************************************************:: *)
-(* ::Subsubsection::Closed:: *)
-(*splitFlowElements*)
-(* Splits a flow string by "," at depth zero, honoring nested [] and {} and quoted
-   spans. *)
-splitFlowElements // beginDefinition;
-
-splitFlowElements[ s_String ] :=
-    Module[ { chars, n, i, ch, inSingle, inDouble, depth, current, result },
-        chars    = Characters @ s;
-        n        = Length @ chars;
-        result   = { };
-        current  = Internal`Bag[ ];
-        inSingle = False;
-        inDouble = False;
-        depth    = 0;
-        i = 1;
-        While[ i <= n,
-            ch = chars[[ i ]];
-            Which[
-                inDouble && ch === "\\" && i < n,
-                    Internal`StuffBag[ current, ch ];
-                    Internal`StuffBag[ current, chars[[ i + 1 ]] ];
-                    i += 2;
-                    Continue[ ],
-                inDouble && ch === "\"",
-                    inDouble = False;
-                    Internal`StuffBag[ current, ch ],
-                inDouble,
-                    Internal`StuffBag[ current, ch ],
-                (* "'" inside a single-quoted scalar is escaped as "''" -- consume
-                   both quotes and remain inside the single-quoted span. *)
-                inSingle && ch === "'" && i < n && chars[[ i + 1 ]] === "'",
-                    Internal`StuffBag[ current, ch ];
-                    Internal`StuffBag[ current, chars[[ i + 1 ]] ];
-                    i += 2;
-                    Continue[ ],
-                inSingle && ch === "'",
-                    inSingle = False;
-                    Internal`StuffBag[ current, ch ],
-                inSingle,
-                    Internal`StuffBag[ current, ch ],
-                ch === "\"",
-                    inDouble = True;
-                    Internal`StuffBag[ current, ch ],
-                ch === "'",
-                    inSingle = True;
-                    Internal`StuffBag[ current, ch ],
-                ch === "[" || ch === "{",
-                    depth++;
-                    Internal`StuffBag[ current, ch ],
-                ch === "]" || ch === "}",
-                    depth--;
-                    Internal`StuffBag[ current, ch ],
-                ch === "," && depth === 0,
-                    AppendTo[ result, StringTrim @ StringJoin @ Internal`BagPart[ current, All ] ];
-                    current = Internal`Bag[ ],
-                True,
-                    Internal`StuffBag[ current, ch ]
-            ];
-            i++
-        ];
-        With[ { trailing = StringTrim @ StringJoin @ Internal`BagPart[ current, All ] },
-            If[ trailing =!= "", AppendTo[ result, trailing ] ]
-        ];
-        result
-    ];
-
-splitFlowElements // endDefinition;
+singleDocumentQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -1028,16 +166,40 @@ writeYAMLString // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*exportYAMLString*)
+(* Uses the built-in YAML format. ExportString would give the UTF-8 bytes of the YAML as characters, so the bytes are
+   decoded here. *)
 exportYAMLString // beginDefinition;
 
 exportYAMLString[ data_ ] := Enclose[
-    Block[ { $yamlDepth = 0 },
-        ConfirmBy[ formatYAMLValue @ data, StringQ, "Formatted" ]
+    Module[ { bytes },
+        bytes = ConfirmBy[ ExportByteArray[ data, "YAML" ], ByteArrayQ, "Bytes" ];
+        ConfirmBy[ ByteArrayToString[ bytes, "UTF-8" ], StringQ, "String" ]
     ],
     throwInternalFailure
 ];
 
 exportYAMLString // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
+(*Writing SKILL.md Frontmatter*)
+(* AgentTools' own YAML writer, used only for the frontmatter of generated SKILL.md files. The built-in YAML format
+   quotes every key and string, and a generated SKILL.md must stay byte-identical across AgentTools and Wolfram versions,
+   because deployments compare its hash to detect changes. *)
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*frontmatterYAMLString*)
+frontmatterYAMLString // beginDefinition;
+
+frontmatterYAMLString[ frontmatter_Association ] := Enclose[
+    Block[ { $yamlDepth = 0 },
+        ConfirmBy[ formatYAMLValue @ frontmatter, StringQ, "Formatted" ]
+    ],
+    throwInternalFailure
+];
+
+frontmatterYAMLString // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
@@ -1092,7 +254,7 @@ formatYAMLMappingEntry[ key_, list: { __? AssociationQ } ] :=
     $yamlIndent <> formatYAMLKey @ key <> ":\n" <>
         descendYAML @ formatYAMLValue @ list;
 
-(* List of scalars -> flow sequence (always -- Goose uses flow for `args`) *)
+(* List of scalars -> flow sequence (e.g. allowed-tools: [Bash, Read]) *)
 formatYAMLMappingEntry[ key_, list_List ] :=
     $yamlIndent <> formatYAMLKey @ key <> ": " <> formatYAMLFlowList @ list;
 
@@ -1242,6 +404,22 @@ formatDoubleQuoted[ s_String ] :=
     } ] <> "\"";
 
 formatDoubleQuoted // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*integerStringQ / floatStringQ*)
+integerStringQ // beginDefinition;
+integerStringQ[ s_String ] := StringMatchQ[ s, ("-"|"+"|"") ~~ DigitCharacter.. ];
+integerStringQ // endDefinition;
+
+floatStringQ // beginDefinition;
+floatStringQ[ s_String ] := StringMatchQ[ s,
+    ("-"|"+"|"") ~~ Alternatives[
+        DigitCharacter.. ~~ "." ~~ DigitCharacter... ~~ ((("e"|"E") ~~ ("-"|"+"|"") ~~ DigitCharacter..) | ""),
+        DigitCharacter.. ~~ ("e"|"E") ~~ ("-"|"+"|"") ~~ DigitCharacter..
+    ]
+];
+floatStringQ // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)

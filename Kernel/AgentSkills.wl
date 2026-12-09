@@ -396,9 +396,10 @@ readSkillDirectory // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*parseSkillMarkdown*)
-(* Reads the name, description, and body of a skill directory's SKILL.md with AgentTools' own YAML parser. This is the
-   fallback for LLMSkill[File[dir]], which fails for frontmatter containing characters in U+0080-U+00FF (e.g. an accented letter),
-   because it parses the decoded text with ImportString[..., "YAML"]. Returns the skill data or $Failed. *)
+(* Reads the name, description, and body of a skill directory's SKILL.md with importYAMLString, which imports the
+   frontmatter as UTF-8 bytes. This is the fallback for LLMSkill[File[dir]], which fails for frontmatter containing
+   characters in U+0080-U+00FF (e.g. an accented letter), because it parses the decoded text with
+   ImportString[..., "YAML"], which reads its string argument as UTF-8 bytes. Returns the skill data or $Failed. *)
 parseSkillMarkdown // beginDefinition;
 
 parseSkillMarkdown[ dir_String ] :=
@@ -496,7 +497,7 @@ generateSkillMarkdown[ as_Association ] := Enclose[
         |>;
 
         frontmatter = Join[ frontmatter, KeyDrop[ additional, $reservedFrontmatterKeys ] ];
-        yaml = ConfirmBy[ exportYAMLString @ frontmatter, StringQ, "YAML" ];
+        yaml = ConfirmBy[ frontmatterYAMLString @ frontmatter, StringQ, "YAML" ];
         body = normalizeSkillBody @ Lookup[ as, "Body", "" ];
 
         StringJoin[ "---\n", yaml, "\n---\n", If[ body === "", "", { "\n", body, "\n" } ] ]
