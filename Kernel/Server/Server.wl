@@ -16,8 +16,9 @@ BeginPackage[ "Wolfram`AgentTools`Server`" ];
 `$toolList;
 `$warmupTask;
 
-(* Whether the current client can handle stderr output: defined in Shared.wl, also used by the stdio transport to
-   decide whether to switch off messages for the session (Local.wl). *)
+(* Whether the current client can handle stderr output, and the client name of an "initialize" message: defined in
+   Shared.wl, also used by the stdio transport to decide whether to switch off messages for the session (Local.wl). *)
+`initializeClientName;
 `stderrEnabledQ;
 
 (* Usage data (UsageData.wl): per-session tracking state and the hooks called by the local transport. *)

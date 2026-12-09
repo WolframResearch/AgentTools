@@ -241,20 +241,6 @@ applyStderrPolicy[ message_Association ] :=
 
 applyStderrPolicy // endDefinition;
 
-(* The client name that handleMethod["initialize"] records in $clientName. *)
-initializeClientName // beginDefinition;
-
-initializeClientName[ message_Association ] :=
-    Replace[
-        message,
-        {
-            KeyValuePattern[ "params" -> KeyValuePattern[ "clientInfo" -> KeyValuePattern[ "name" -> name_String ] ] ] :> name,
-            _ :> None
-        }
-    ];
-
-initializeClientName // endDefinition;
-
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*superQuiet*)

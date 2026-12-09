@@ -18,7 +18,7 @@ Legacy behavior is unchanged: a legacy message goes to `handleMethod` exactly as
 
 ## Deciding the Era of a Message
 
-Every transport passes each incoming message to `handleRequest`, which sends modern requests to `handleModernRequest` and everything else to `handleMethod`. `modernRequestQ` decides the era:
+Every transport passes each incoming message to `handleRequest`, which sends modern requests to `handleModernRequest` and everything else to `handleMethod`. The socket transport is the exception for its `tools/call` and `prompts/get` requests: its evaluation function runs them and its response function answers them (see [Socket Transport Notes](#socket-transport-notes)). `modernRequestQ` decides the era:
 
 - `initialize` is always legacy. `negotiateProtocolVersion` only negotiates legacy versions, so a requested `"2026-07-28"` or an unknown version gets `"2025-11-25"`.
 - Notifications (messages without a non-null `id`) are never modern requests. They carry no per-request `_meta` and are never validated.

@@ -55,7 +55,7 @@ the function issues a message and returns a `Failure`.
 | `"Port"` | `Automatic` | `Automatic` (a free port chosen by the system) or an integer from 1 to 65535. The server always binds `127.0.0.1`. |
 | `"Path"` | `"/mcp"` | The endpoint path. Requests are routed on the path alone (OpenCode appends `?codemode=false`); other paths get a 404. |
 | `"Authentication"` | `Automatic` | `Automatic`, `None`, a token string, or a function; see [Authentication](#authentication). |
-| `"EvaluationFunction"` | `Automatic` | How `tools/call` and `prompts/get` are evaluated; see [Evaluation Function](#evaluation-function). `Automatic` evaluates them at once, in the handler. |
+| `"EvaluationFunction"` | `Automatic` | How `tools/call` and `prompts/get` are evaluated; see [Evaluation Function](#evaluation-function). `Automatic` evaluates them at once, in the handler. Values that cannot be functions (e.g. `None`, `False`, a string or a number) give a message. |
 | `"KeepAliveInterval"` | `15` | Seconds between the keep-alive comments of a pending call's event stream, or `None` for none. |
 | `"ToolOptions"` | `Automatic` | The tool options (`$toolOptions`) used for tool evaluations: `Automatic` uses `MCP_TOOL_OPTIONS`, as the stdio server does, or an association of per-tool option associations. See [Tool Options](#tool-options). |
 
@@ -180,6 +180,11 @@ If `f` fails with a `Throw` or an abort, the call is rejected. `f` is normally c
 that was pipelined behind a deferred call on the same connection, it is called when that earlier call finishes (from
 whatever evaluation finished it), since HTTP responses must be sent in request order.
 
+`f` must eventually answer every call it is given, with the response function or `Reject`: a call that it drops stays
+open, and if it has an event stream, its keep-alives keep the client from timing out. The server cannot tell when this
+happens; for example, an undefined symbol given as `f` cannot be told apart from a function, and leaves every call
+waiting.
+
 A queue drained on the main link of a front end kernel, as Chatbook does it (in outline):
 
 ```wl
@@ -238,7 +243,7 @@ request that they refuse is answered at once, and its body is never buffered.
 | `Host` is `127.0.0.1:<port>` or `localhost:<port>` | 403 |
 | `Origin` is absent, `http://127.0.0.1:<port>` or `http://localhost:<port>` | 403 |
 | Authentication | 401 with `WWW-Authenticate: Bearer` |
-| `Accept` allows `application/json` or `text/event-stream` (an absent `Accept` allows JSON) | 406 |
+| `Accept` allows `application/json` or `text/event-stream` (an absent `Accept` allows JSON; media types with `q=0` are refused) | 406 |
 | The body is a single JSON-RPC message | 400 with a JSON-RPC error: -32700 for invalid JSON, -32600 for anything but an object (batches were removed in MCP 2025-06-18) |
 | A modern (2026-07-28) request has valid `_meta` fields and the standard headers `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` that mirror its body; on other messages except `initialize`, a `MCP-Protocol-Version` header names a supported version | 400 with a JSON-RPC error: -32602, -32020 or -32022 (see [Protocol Versions](protocol-versions.md#errors)) |
 
@@ -300,13 +305,16 @@ does not show it.
   keys, the values of `Authorization:` header lines and the tokens after `Bearer` in strings and in raw request bytes,
   and every other occurrence of the values found that way that have at least 8 characters (see
   [Error Handling](error-handling.md#bug-report-generation)). In the failures of the socket servers' code, all other
-  occurrences of the tokens of the kernel's socket servers and of the bearer token of the request being handled are
-  redacted as well, whatever their length. So a failing call that only holds a request's bearer token shows it as
+  occurrences of the tokens of the kernel's socket servers and of the bearer token of the request being handled (or, in
+  the response and `Reject` functions of a deferred call, of its request) are redacted as well, whatever their length.
+  So a failing call that only holds a request's bearer token shows it as
   `"<redacted>"` too, also on a server that authenticates with a function. Secrets are recognized whole, so a part of a
   token is only redacted after `Authorization:` or `Bearer`: if a client sent a request head in two pieces, split
   inside the token, and the failing call held the bytes of the second piece, the rest of the token at their start would
   show.
 - Tools run with the full rights of the kernel. Only serve tools that are safe to give to the client.
+- Any local process can make the kernel leak file descriptors by opening and closing connections, without the token
+  (see [Limitations](#limitations)).
 
 ## Isolation from the Kernel
 
@@ -330,7 +338,9 @@ In a front end kernel (`$Notebooks`), the `WolframLanguageEvaluator` tool must n
 its default `"Session"` method would run the agent's code in the user's session and reset `In`, `Out` and `$Line`. So
 the server uses the `"Local"` method (a sandboxed subkernel) when the method is missing or `Automatic`, and with
 `"ToolOptions" -> Automatic` also instead of a `"Session"` from `MCP_TOOL_OPTIONS`. An explicit `"Session"` in the
-`"ToolOptions"` option is kept.
+`"ToolOptions"` option is kept. Only the `WolframLanguageEvaluator` (and the tools that evaluate in its kernel) is
+redirected: other built-in tools act on the server's kernel as usual, e.g. `TestReport` with `newKernel: false` runs
+the test files in it.
 
 The code of the built-in tools and prompts (`$DefaultMCPTools`, `$DefaultMCPPrompts`) reads state that only the
 server's state binds: the tool options (`$toolOptions`) and whether it runs in an MCP server (`$mcpEvaluation`, which
@@ -352,9 +362,13 @@ the tool and prompt as the server defines them.
   client) is wrapped in `PreemptProtect`. Making a response is not, and the evaluation expression is evaluated outside
   the server altogether, so the server keeps answering requests while a tool runs.
 - Nothing may escape the handler: an uncaught `Throw` would end, and an `Abort` would abort, the evaluation it
-  interrupted. The handler body runs under `AbortProtect` and `CheckAll`.
-- With the default evaluation function, tools run in the handler, inside its `AbortProtect`. So Alt+. cannot abort a
-  tool; no event stream is started (the call is answered when it finishes), so no keep-alives are sent, and a call
+  interrupted. The handler body runs under `AbortProtect` and `CheckAll`, and the user code it runs (the
+  authentication and evaluation functions) also under `CheckAbort`: inside `AbortProtect`, an `Abort[ ]` would
+  otherwise only be raised once the handler returns, in the evaluation it interrupted. An abort from outside (such as
+  Alt+.) that arrives while that code runs is caught the same way, and fails the request.
+- With the default evaluation function, tools run in the handler, inside its `AbortProtect`. An abort that arrives
+  while a tool runs (Alt+., or a `TimeConstrained` of the interrupted evaluation) aborts the tool, which is answered as
+  aborted. No event stream is started (the call is answered when it finishes), so no keep-alives are sent, and a call
   that takes longer than a client's idle timeout fails (about five minutes for Bun-based clients such as OpenCode); and
   no other request, not even a `notifications/cancelled`, is handled until the tool finishes. In a front end kernel it
   also blocks `Dynamic` updates while a tool runs, and tools whose results contain graphics need the front end
@@ -372,8 +386,10 @@ still removes its listener and its task.
 
 ## Limitations
 
-- In 15.0, every accepted connection leaks about four file descriptors when the client closes it (the ZeroMQ proxy of
-  the connection), which is why connections are kept alive. OpenCode (Bun) reuses its connections.
+- In 15.0 and 16.0, every accepted connection leaks a few file descriptors (handles on Windows) when the client closes
+  it (the ZeroMQ proxy of the connection), which is why connections are kept alive. OpenCode (Bun) reuses its
+  connections. The leak happens before a request is read, so any local process can cause it without the token, and
+  the descriptors are only freed when the kernel quits.
 - There is no GET event stream, so the server cannot send notifications (e.g. `list_changed`) or requests (roots,
   sampling) to the client, and streams cannot be resumed.
 - `SocketWriteMessage` buffers without limit: a client that never reads its responses makes the kernel hold them.

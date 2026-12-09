@@ -43,7 +43,7 @@ subset; protocol revision 2026-07-28 and, for legacy clients, 2025-11-25 and ear
 | Message classification | Requests, notifications and responses are told apart explicitly (`jsonRPCMessageType`); a request without an `id` gets a 202 and is never evaluated; anything else gets -32600 with its `id` | A `tools/call` must never run in the handler or bypass the evaluation function; a client waiting on an invalid message must get an answer. |
 | Response encoding | Responses are encoded before they are written; one that cannot be encoded is replaced by an error | A tool result can hold values that JSON cannot represent; an event stream must never end without a response. |
 | Error scopes | Every entry point uses `catchTopIsolated`, a `catchTop` that always starts a new scope | Preemptive evaluations see the `Block`s of the evaluation they interrupt, including another `catchTop`. |
-| Tokens | The object, the server records and the jobs hold no tokens (records and jobs keep SHA-256 digests); messages and internal-failure data redact secrets (`redactSecrets` in `Common.wl`): token values, Authorization header lines and `Bearer` tokens, and their other occurrences (those of 8 or more characters) and those of the secrets registered with `withFailureSecrets`, whatever their length (every entry point registers the servers' tokens, the request handling the request's token, so a server that authenticates with a function is covered too); the evaluation stack is not searched; the failure log directory is made private (0700) | Objects end up in notebooks, records and jobs in failure data, and failure data in log files. A failing call can hold a bare token; the stack can hold any amount of the interrupted evaluation's data. |
+| Tokens | The object, the server records and the jobs hold no tokens (records and jobs keep SHA-256 digests); messages and internal-failure data redact secrets (`redactSecrets` in `Common.wl`): token values, Authorization header lines and `Bearer` tokens, and their other occurrences (those of 8 or more characters) and those of the secrets registered with `withFailureSecrets`, whatever their length (every entry point registers the servers' tokens, and the request handling and the response and Reject functions of its deferred calls the request's token, so a server that authenticates with a function is covered too); the evaluation stack is not searched; the failure log directory is made private (0700) | Objects end up in notebooks, records and jobs in failure data, and failure data in log files. A failing call can hold a bare token; the stack can hold any amount of the interrupted evaluation's data. |
 | Internal failures | One while a request is read answers it with a 500 and closes the connection; the response function finishes its call even when it fails internally | A client must never wait for a response that will not come. |
 | Start and stop | Neither is interrupted by aborts; an abort that arrives during the start (it is postponed until the start has finished) stops the server again | The caller of an aborted start never gets the object, so nothing could stop the server. |
 | Server state | Kept in ``Wolfram`AgentToolsState`SocketServer` ``, outside the paclet's contexts; created on demand at every entry point | A paclet reload clears its symbols and an MX load restores build-time values, but listeners and tasks outlive both. |
@@ -52,12 +52,15 @@ subset; protocol revision 2026-07-28 and, for legacy clients, 2025-11-25 and ear
 
 ## Known Limitations
 
-- 15.0 leaks about four file descriptors per accepted connection that the client closes; connections are kept alive
-  (`Keep-Alive: timeout=300`) to keep the leak small.
+- 15.0 and 16.0 leak a few file descriptors per accepted connection that the client closes; connections are kept alive
+  (`Keep-Alive: timeout=300`) to keep the leak small. The leak happens before a request is read, so any local process
+  can cause it without the token; closing the departed sockets does not free the descriptors.
+- An evaluation function that never answers a call leaves it open: on an event stream, its keep-alives keep the client
+  from timing out.
 - No server-to-client messages (no GET stream): no `list_changed` notifications, roots or sampling.
 - `SocketWriteMessage` buffers without limit for clients that never read (only clients that pass the checks can cause it).
-- With the default evaluation function, tools run in the handler: no aborts, no keep-alives, and no other requests
-  while a tool runs.
+- With the default evaluation function, tools run in the handler: no keep-alives and no other requests while a tool
+  runs (an abort aborts the tool).
 - `$MCPEvaluationEnvironment` and `$MCPTransport` are only bound for the default evaluation function; an expression
   evaluated elsewhere sees whatever values they have there.
 - A custom evaluation function that evaluates a built-in tool itself, in the handler, gets the call rejected when the

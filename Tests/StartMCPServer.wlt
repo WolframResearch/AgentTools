@@ -713,6 +713,29 @@ VerificationTest[
     TestID   -> "HandleMethod-Initialize-KeepsMessages"
 ]
 
+(* A malformed initialize message is answered without issuing messages: the socket transport handles it in a kernel
+   whose messages stay on. *)
+VerificationTest[
+    Block[
+        {
+            Wolfram`AgentTools`Server`$clientName          = None,
+            Wolfram`AgentTools`Server`$currentMCPServer    = MCPServerObject @ <| "Name" -> "StdioTest", "Location" -> None, "LLMEvaluator" -> <| |> |>,
+            Wolfram`AgentTools`Common`$clientSupportsUI    = False,
+            Wolfram`AgentTools`Common`$clientSupportsRoots = False
+        },
+        Map[
+            {
+                Wolfram`AgentTools`Common`handleMethod[ "initialize", #, <| "jsonrpc" -> "2.0", "id" -> 0 |> ][ "result", "serverInfo", "name" ],
+                Wolfram`AgentTools`Server`$clientName
+            } &,
+            { <| "params" -> "x" |>, <| "params" -> <| "clientInfo" -> "oops" |> |> }
+        ]
+    ],
+    { { "StdioTest", None }, { "StdioTest", None } },
+    SameTest -> MatchQ,
+    TestID   -> "HandleMethod-Initialize-Malformed"
+]
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*runToolInitialization*)

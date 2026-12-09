@@ -71,8 +71,9 @@ requestBodyString // endDefinition;
 (* ::Subsection::Closed:: *)
 (*requestBodyJSON*)
 (* The request body as a JSON value (an association for an object, a list for an array, ...), or $Failed if the body is
-   missing, is not valid UTF-8, or is not valid JSON. Unlike parseRequestBody, this lets a transport tell a parse
-   error (JSON-RPC -32700) apart from valid JSON that is not a single message (-32600), e.g. a batch. *)
+   missing or is not valid JSON. Bytes that are not valid UTF-8 are decoded leniently (as replacement characters).
+   Unlike parseRequestBody, this lets a transport tell a parse error (JSON-RPC -32700) apart from valid JSON that is
+   not a single message (-32600), e.g. a batch. *)
 requestBodyJSON // beginDefinition;
 requestBodyJSON[ request_Association ] := readRequestJSON @ requestBodyString @ request;
 requestBodyJSON[ _ ] := $Failed;
@@ -126,9 +127,17 @@ acceptsEventStreamQ // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
 (*acceptedMediaTypes*)
-(* The lowercased media types listed in an Accept header, without their parameters (e.g. ";q=0.9"). *)
+(* The lowercased media types listed in an Accept header, without their parameters (e.g. ";q=0.9"). A media type with
+   q=0 is left out, since the client refuses it (RFC 9110, section 12.4.2). *)
 acceptedMediaTypes // beginDefinition;
-acceptedMediaTypes[ accept_String ] := ToLowerCase @ StringTrim @ First[ StringSplit[ #, ";" ], "" ] & /@ StringSplit[ accept, "," ];
+
+acceptedMediaTypes[ accept_String ] :=
+    Cases[
+        StringSplit[ accept, "," ],
+        range_ /; ! StringContainsQ[ range, RegularExpression[ "(?i);\\s*q\\s*=\\s*0(\\.0{0,3})?\\s*(;|$)" ] ] :>
+            ToLowerCase @ StringTrim @ First[ StringSplit[ range, ";" ], "" ]
+    ];
+
 acceptedMediaTypes // endDefinition;
 
 (* ::**************************************************************************************************************:: *)

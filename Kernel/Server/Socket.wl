@@ -74,6 +74,12 @@ $deferredMethods = { "tools/call", "prompts/get" };
 (* Request tokens are sent in an HTTP header, so they must be visible ASCII characters without spaces. *)
 $$tokenString = _String? (StringMatchQ[ RegularExpression[ "[!-~]+" ] ]);
 
+(* Socket patterns are held, since evaluating SocketObject or SocketListener loads ZeroMQLink: loading the paclet from
+   source would pay for that, and a Windows kernel started without SYSTEMROOT (as some MCP clients start the stdio
+   server) crashes. *)
+$$socketObject   = HoldPattern[ _SocketObject   ];
+$$socketListener = HoldPattern[ _SocketListener ];
+
 $socketServerProperties = {
     "ID",
     "JSONConfiguration",
@@ -92,7 +98,7 @@ $socketServerProperties = {
 (* The object holds no token: objects end up in notebooks (see Server State). *)
 $$socketServerData = KeyValuePattern @ {
     "ID"       -> _String,
-    "Listener" -> _SocketListener,
+    "Listener" -> $$socketListener,
     "Name"     -> _String,
     "Path"     -> _String,
     "Port"     -> _Integer,
@@ -220,7 +226,7 @@ startMCPSocketServer[ server_, options_Association ] := Enclose[
         path        = validateSocketPath @ options[ "Path" ];
         auth        = socketAuthentication @ options[ "Authentication" ];
         token       = Lookup[ auth, "Token", None ];
-        evaluator   = options[ "EvaluationFunction" ]; (* Automatic: evaluateSocketJob *)
+        evaluator   = validateEvaluationFunction @ options[ "EvaluationFunction" ]; (* Automatic: evaluateSocketJob *)
         keepAlive   = validateKeepAliveInterval @ options[ "KeepAliveInterval" ];
         toolOptions = validateSocketToolOptions @ options[ "ToolOptions" ];
         interval    = Clip[
@@ -254,7 +260,7 @@ startMCPSocketServer[ server_, options_Association ] := Enclose[
                    again. *)
                 PreemptProtect @ WithCleanup[
                     listener = Quiet @ SocketListen[ { $socketHost, port }, handler ];
-                    If[ ! MatchQ[ listener, _SocketListener ],
+                    If[ ! MatchQ[ listener, $$socketListener ],
                         throwFailure[ "SocketServerListenFailed", port, failureText @ listener ]
                     ];
 
@@ -297,7 +303,7 @@ startMCPSocketServer[ server_, options_Association ] := Enclose[
                     state`$tokens[ id ]  = token;
                     state`$servers[ id ] = record,
 
-                    If[ ! KeyExistsQ[ state`$servers, id ] && MatchQ[ listener, _SocketListener ],
+                    If[ ! KeyExistsQ[ state`$servers, id ] && MatchQ[ listener, $$socketListener ],
                         Quiet @ DeleteObject @ listener
                     ]
                 ];
@@ -489,6 +495,15 @@ validateKeepAliveInterval[ t: _Integer | _Real | _Rational ] /; t > 0 := t;
 validateKeepAliveInterval[ t_ ] := throwFailure[ "InvalidKeepAliveInterval", t ];
 validateKeepAliveInterval // endDefinition;
 
+
+(* A value that cannot be a function (see functionValueQ) would leave every deferred call waiting, since applying it
+   neither answers the call nor fails. An undefined symbol cannot be told apart from a function, though. *)
+validateEvaluationFunction // beginDefinition;
+validateEvaluationFunction[ Automatic ] := Automatic;
+validateEvaluationFunction[ function_? functionValueQ ] := function;
+validateEvaluationFunction[ invalid_ ] := throwFailure[ "InvalidSocketServerEvaluationFunction", invalid ];
+validateEvaluationFunction // endDefinition;
+
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*socketAuthentication*)
@@ -500,20 +515,21 @@ socketAuthentication // beginDefinition;
 socketAuthentication[ Automatic ] := tokenAuthentication @ generateSocketToken[ ];
 socketAuthentication[ None ] := <| "Type" -> "None" |>;
 socketAuthentication[ token: $$tokenString ] := tokenAuthentication @ token;
-socketAuthentication[ function_? authenticationFunctionQ ] := <| "Type" -> "Function", "Function" -> function |>;
+socketAuthentication[ function_? functionValueQ ] := <| "Type" -> "Function", "Function" -> function |>;
 socketAuthentication[ _ ] := throwFailure[ "InvalidSocketServerAuthentication" ];
 socketAuthentication // endDefinition;
 
 
-(* Whether a value can be an authentication function: a symbol (other than True, False and Null) or a compound
-   expression such as a pure function or an operator form, but not a list or another atom. *)
-authenticationFunctionQ // beginDefinition;
-authenticationFunctionQ // Attributes = { HoldAllComplete };
-authenticationFunctionQ[ True | False | Null ] := False;
-authenticationFunctionQ[ _Symbol ] := True;
-authenticationFunctionQ[ _List | _Missing | _Failure ] := False;
-authenticationFunctionQ[ expr_ ] := ! AtomQ @ Unevaluated @ expr;
-authenticationFunctionQ // endDefinition;
+(* Whether a value can be a function (an authentication or evaluation function): a symbol (other than True, False,
+   Null and None) or a compound expression such as a pure function or an operator form, but not a list or another
+   atom. *)
+functionValueQ // beginDefinition;
+functionValueQ // Attributes = { HoldAllComplete };
+functionValueQ[ True | False | Null | None ] := False;
+functionValueQ[ _Symbol ] := True;
+functionValueQ[ _List | _Missing | _Failure ] := False;
+functionValueQ[ expr_ ] := ! AtomQ @ Unevaluated @ expr;
+functionValueQ // endDefinition;
 
 
 (* The new server's token is not registered yet (see catchSocket). *)
@@ -706,7 +722,7 @@ removeServerResources[ id_String, task_, listener_ ] := (
         If[ # =!= $CurrentTask, Quiet @ TaskRemove @ # ] &,
         If[ MatchQ[ task, _TaskObject ], { task }, maintenanceTasks @ id ]
     ];
-    If[ MatchQ[ listener, _SocketListener ], Quiet @ DeleteObject @ listener ];
+    If[ MatchQ[ listener, $$socketListener ], Quiet @ DeleteObject @ listener ];
     state`$connections = Select[ state`$connections, #[ "ServerID" ] =!= id & ];
     KeyDropFrom[ state`$jobs, Keys @ serverJobs @ id ];
     Null
@@ -750,7 +766,8 @@ MCPSocketServerObject[ args___ ]? sp`HoldNotValidQ := catchSocket[
 (* ::Subsection::Closed:: *)
 (*socketEvent*)
 (* The SocketListen handler. Nothing may escape it: an uncaught Throw would end, and an Abort would abort, the
-   evaluation that the handler interrupted. *)
+   evaluation that the handler interrupted. The user code that it runs, the authentication and evaluation functions,
+   is guarded with CheckAbort where it is called (authorizedQ, callEvaluationFunction). *)
 socketEvent // beginDefinition;
 
 socketEvent[ id_String, event_ ] :=
@@ -770,7 +787,7 @@ socketEvent0[ id_String, event_Association ] :=
             bytes  = event[ "DataByteArray" ]
         },
         Which[
-            ! MatchQ[ sock, _SocketObject ],
+            ! MatchQ[ sock, $$socketObject ],
                 Null,
             (* The listener of a server that has no record (see stopSocketServer): its clients must not wait for
                responses that will never come. *)
@@ -795,7 +812,7 @@ socketEvent0 // endDefinition;
    maintenance task finishes once the client is gone). *)
 receiveBytes // beginDefinition;
 
-receiveBytes[ server_Association, sock_SocketObject, bytes_ByteArray ] :=
+receiveBytes[ server_Association, sock: $$socketObject, bytes_ByteArray ] :=
     If[ FailureQ @ catchAlways @ feedSocket[ server, sock, bytes ],
         If[ MatchQ[ Lookup[ state`$connections, sock, None ], KeyValuePattern[ "Busy" -> _String ] ],
             closeSocket @ sock,
@@ -814,7 +831,7 @@ receiveBytes // endDefinition;
    for requests that arrived while a deferred call held the connection, when that call finishes (releaseConnection). *)
 feedSocket // beginDefinition;
 
-feedSocket[ server_Association, sock_SocketObject, bytes_ByteArray ] :=
+feedSocket[ server_Association, sock: $$socketObject, bytes_ByteArray ] :=
     Module[ { conn },
         conn = Lookup[ state`$connections, sock, None ];
         If[ conn === None,
@@ -1146,7 +1163,7 @@ checkRequestHead // endDefinition;
    a client that sends requests without reading their responses could make the kernel hold any number of them. *)
 refuseRequest // beginDefinition;
 
-refuseRequest[ sock_SocketObject, refusal[ status_Integer, headers_List, keepAlive_ ] ] := (
+refuseRequest[ sock: $$socketObject, refusal[ status_Integer, headers_List, keepAlive_ ] ] := (
     writeHTTPResponse[ sock, status, headers, "", TrueQ @ keepAlive ];
     TrueQ @ keepAlive
 );
@@ -1213,7 +1230,10 @@ bearerToken // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*authorizedQ*)
 (* An authentication function runs in the handler, so it must be fast and make no front end calls; anything but True
-   (including an error) refuses the request. *)
+   (including an error) refuses the request. It runs inside the handler's AbortProtect, where an Abort[] would not
+   unwind (and CheckAll would not see it) until the handler returns, and would then abort the evaluation that the
+   handler interrupted: the CheckAbort right around the function makes it unwind at once. It must not enclose the
+   CheckAll, which would then absorb aborts meant for the interrupted evaluation (such as its TimeConstrained). *)
 authorizedQ // beginDefinition;
 
 authorizedQ[ KeyValuePattern[ "Type" -> "None" ], _ ] := True;
@@ -1224,7 +1244,10 @@ authorizedQ[ KeyValuePattern[ { "Type" -> "Token", "Digest" -> expected_ByteArra
     tokenMatchQ[ token, expected ];
 
 authorizedQ[ KeyValuePattern[ { "Type" -> "Function", "Function" -> function_ } ], token_ ] :=
-    CheckAll[ function @ token, Function[ { result, control }, control === Hold[ ] && result === True ] ];
+    CheckAll[
+        CheckAbort[ function @ token, False ],
+        Function[ { result, control }, control === Hold[ ] && result === True ]
+    ];
 
 authorizedQ // endDefinition;
 
@@ -1271,7 +1294,7 @@ streamableQ // endDefinition;
    (withFailureSecrets). *)
 handleSocketRequest // beginDefinition;
 
-handleSocketRequest[ server_Association, sock_SocketObject, request_Association ] :=
+handleSocketRequest[ server_Association, sock: $$socketObject, request_Association ] :=
     Module[ { outcome },
         outcome = catchAlways @ withFailureSecrets[
             { request[ "Token" ] },
@@ -1603,19 +1626,21 @@ answerSocketError // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*socketJobInformation*)
 (* The argument of the evaluation function: the call (socketCall), the functions that answer it, and the request's
-   bearer token (or None). *)
+   bearer token (or None). The response and Reject functions run after the request was handled, so they register its
+   token for the data of internal failures themselves (see handleSocketRequest): with function authentication, it is
+   no server's token. *)
 socketJobInformation // beginDefinition;
 
 socketJobInformation[ job_Association, call_Association, token_ ] :=
-    With[ { jobID = job[ "ID" ] },
+    With[ { jobID = job[ "ID" ], secrets = { token } },
         <|
             call,
-            "ResponseFunction" -> Function[ respondSocketJob[ jobID, # ] ],
+            "ResponseFunction" -> Function[ withFailureSecrets[ secrets, respondSocketJob[ jobID, # ] ] ],
             "RequestID"        -> job[ "RequestID" ],
             "Token"            -> token,
             "Server"           -> state`$servers[ job[ "ServerID" ], "Object" ],
             "ReceivedAt"       -> job[ "ReceivedAt" ],
-            "Reject"           -> Function[ catchSocket @ rejectSocketJob[ jobID, ## ] ],
+            "Reject"           -> Function[ withFailureSecrets[ secrets, catchSocket @ rejectSocketJob[ jobID, ## ] ] ],
             "ActiveQ"          -> Function[ catchSocket @ socketJobActiveQ @ jobID ]
         |>
     ];
@@ -1626,14 +1651,19 @@ socketJobInformation // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*callEvaluationFunction*)
 (* The evaluation function must return quickly, but it is user code: if it fails with a Throw or an Abort, the call is
-   rejected rather than left waiting forever. *)
+   rejected rather than left waiting forever. It runs inside AbortProtect (the handler's, or finishSocketJob's for a
+   request that was held behind another call), where an Abort[] would not unwind (and CheckAll would not see it) until
+   the AbortProtect ends, and would then abort the evaluation that it interrupted: the CheckAbort right around the
+   function makes it unwind at once. It must not enclose the CheckAll, which would then absorb aborts meant for the
+   interrupted evaluation (such as its TimeConstrained). The default evaluation function needs none: it evaluates
+   tools and makes responses under CheckAbort itself. *)
 callEvaluationFunction // beginDefinition;
 
 callEvaluationFunction[ server_Association, jobID_String, info_Association ] :=
     CheckAll[
         If[ server[ "EvaluationFunction" ] === Automatic,
             evaluateSocketJob[ server, info ],
-            server[ "EvaluationFunction" ][ info ]
+            CheckAbort[ server[ "EvaluationFunction" ][ info ], rejectSocketJob[ jobID, $evaluationFunctionFailText ] ]
         ],
         Function[ { result, control },
             If[ control =!= Hold[ ], rejectSocketJob[ jobID, $evaluationFunctionFailText ] ];
@@ -2205,7 +2235,7 @@ writeKeepAlive // endDefinition;
 (*writeHTTPResponse*)
 writeHTTPResponse // beginDefinition;
 
-writeHTTPResponse[ sock_SocketObject, status_Integer, headers_List, body_, keepAlive_ ] :=
+writeHTTPResponse[ sock: $$socketObject, status_Integer, headers_List, body_, keepAlive_ ] :=
     Module[ { bytes, head, result },
         bytes = toBytes @ body;
         head  = StringJoin[
@@ -2228,7 +2258,7 @@ writeHTTPResponse // endDefinition;
 (* Error responses for requests that cannot be framed (or that stalled); the connection is closed. *)
 writeHTTPError // beginDefinition;
 
-writeHTTPError[ sock_SocketObject, status_Integer ] :=
+writeHTTPError[ sock: $$socketObject, status_Integer ] :=
     writeHTTPResponse[ sock, status, { "Content-Type" -> "text/plain; charset=utf-8" }, Lookup[ $httpReasons, status, "Error" ], False ];
 
 writeHTTPError // endDefinition;
@@ -2315,7 +2345,7 @@ sseMessageEvent // endDefinition;
 (*startEventStream*)
 startEventStream // beginDefinition;
 
-startEventStream[ sock_SocketObject, keepAlive_ ] :=
+startEventStream[ sock: $$socketObject, keepAlive_ ] :=
     writeSocket[
         sock,
         StringToByteArray[
@@ -2352,7 +2382,7 @@ eventStreamChunk // endDefinition;
    the client still waits for (it would wait forever), so only cancelled calls end without an event. *)
 endEventStream // beginDefinition;
 
-endEventStream[ sock_SocketObject, event: _String | None, keepAlive_ ] :=
+endEventStream[ sock: $$socketObject, event: _String | None, keepAlive_ ] :=
     With[
         {
             result = writeSocket[
@@ -2377,8 +2407,9 @@ endEventStream // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*connectionHeader*)
 (* Without the Keep-Alive hint, Node's fetch drops idle connections after about four seconds. Persistent connections
-   matter: in 15.0, every accepted connection leaks a few file descriptors. "Connection: keep-alive" is what tells an
-   HTTP/1.0 client that asked for a persistent connection that it has one (HTTP/1.1 connections are persistent anyway). *)
+   matter: in 15.0 and 16.0, every accepted connection leaks a few file descriptors. "Connection: keep-alive" is what
+   tells an HTTP/1.0 client that asked for a persistent connection that it has one (HTTP/1.1 connections are persistent
+   anyway). *)
 connectionHeader // beginDefinition;
 connectionHeader[ True  ] := "Connection: keep-alive\r\nKeep-Alive: timeout=" <> ToString @ $keepAliveTimeout <> "\r\n";
 connectionHeader[ _     ] := "Connection: close\r\n";
@@ -2396,7 +2427,7 @@ toBytes // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*writeSocket*)
 writeSocket // beginDefinition;
-writeSocket[ sock_SocketObject, bytes_ByteArray ] := Quiet @ SocketWriteMessage[ sock, bytes ];
+writeSocket[ sock: $$socketObject, bytes_ByteArray ] := Quiet @ SocketWriteMessage[ sock, bytes ];
 writeSocket // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
@@ -2404,7 +2435,7 @@ writeSocket // endDefinition;
 (*closeSocket*)
 (* Close delivers what was written before it. *)
 closeSocket // beginDefinition;
-closeSocket[ sock_SocketObject ] := (Quiet @ Close @ sock; Null);
+closeSocket[ sock: $$socketObject ] := (Quiet @ Close @ sock; Null);
 closeSocket // endDefinition;
 
 (* ::**************************************************************************************************************:: *)

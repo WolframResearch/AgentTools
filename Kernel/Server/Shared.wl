@@ -694,7 +694,7 @@ handleMethod // beginDefinition;
    (stdio) or per request (HTTP). Transport-specific reactions to the client belong to the transports, e.g. the stdio
    transport switching off messages for clients that cannot handle stderr (see applyStderrPolicy in Local.wl). *)
 handleMethod[ "initialize", msg_, req_ ] := (
-    $clientName = Replace[ msg[[ "params", "clientInfo", "name" ]], Except[ _String ] :> None ];
+    $clientName = initializeClientName @ msg;
     $clientSupportsUI = mcpAppsEnabledQ[ ] && clientSupportsUIQ @ msg[ "params", "capabilities" ];
     $clientSupportsRoots = ! MissingQ @ msg[ "params", "capabilities", "roots" ];
     <| req, "result" -> initResponse[ $currentMCPServer, msg ] |>
@@ -1414,6 +1414,25 @@ stderrEnabledQ[ ] := stderrEnabledQ @ $clientName;
 stderrEnabledQ[ "claude-ai" ] := True;
 stderrEnabledQ[ _ ] := False;
 stderrEnabledQ // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*initializeClientName*)
+(* The client name of an "initialize" message, or None. It reads malformed messages without issuing messages, since the
+   socket transport handles "initialize" in kernels whose messages stay on. Declared in Server.wl, since the stdio
+   transport also uses it (applyStderrPolicy in Local.wl). *)
+initializeClientName // beginDefinition;
+
+initializeClientName[ message_Association ] :=
+    Replace[
+        message,
+        {
+            KeyValuePattern[ "params" -> KeyValuePattern[ "clientInfo" -> KeyValuePattern[ "name" -> name_String ] ] ] :> name,
+            _ :> None
+        }
+    ];
+
+initializeClientName // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)

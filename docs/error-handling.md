@@ -341,7 +341,8 @@ held expressions, this replaces with `"<redacted>"`:
 
 A failing call can hold a secret on its own, such as a bearer token passed to an authentication check, which nothing in
 the failure data shows to be one. So code that handles secrets registers them with `withFailureSecrets`: the socket MCP
-server registers the tokens of its servers and the bearer token of the request it handles. The evaluation stack is not
+server registers the tokens of its servers and the bearer token of the request it handles (also in the response and
+`Reject` functions of a deferred call, which run after the request was handled). The evaluation stack is not
 searched for secrets, since it can hold any amount of data (in a preemptive evaluation, also that of the evaluation it
 interrupted).
 

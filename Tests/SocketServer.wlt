@@ -528,6 +528,20 @@ VerificationTest[
     TestID   -> "ResponseContentType-EmptyMediaRange"
 ]
 
+(* A media type with q=0 is refused by the client, so it does not count. *)
+VerificationTest[
+    {
+        Wolfram`AgentTools`Server`acceptsEventStreamQ @ <| "accept" -> "application/json, text/event-stream;q=0" |>,
+        Wolfram`AgentTools`Server`acceptsEventStreamQ @ <| "accept" -> "application/json, text/event-stream; Q = 0.000" |>,
+        Wolfram`AgentTools`Server`acceptsEventStreamQ @ <| "accept" -> "application/json, text/event-stream;q=0.05" |>,
+        Wolfram`AgentTools`Server`responseContentType @ <| "accept" -> "application/json;q=0, text/event-stream" |>,
+        Wolfram`AgentTools`Server`responseContentType @ <| "accept" -> "*/*;q=0" |>
+    },
+    { False, False, True, "text/event-stream", None },
+    SameTest -> MatchQ,
+    TestID   -> "AcceptedMediaTypes-ZeroQuality"
+]
+
 VerificationTest[
     Wolfram`AgentTools`Server`requestBodyJSON /@ {
         <| "BodyByteArray" -> StringToByteArray[ "{\"a\":1}" ] |>,
@@ -691,15 +705,19 @@ VerificationTest[
         StartMCPSocketServer[ $socketTestServerObject, "Path" -> "mcp" ],
         StartMCPSocketServer[ $socketTestServerObject, "Authentication" -> "has space" ],
         StartMCPSocketServer[ $socketTestServerObject, "KeepAliveInterval" -> -1 ],
-        StartMCPSocketServer[ $socketTestServerObject, "ToolOptions" -> { } ]
+        StartMCPSocketServer[ $socketTestServerObject, "ToolOptions" -> { } ],
+        StartMCPSocketServer[ $socketTestServerObject, "EvaluationFunction" -> "notAFunction" ],
+        StartMCPSocketServer[ $socketTestServerObject, "EvaluationFunction" -> None ]
     },
-    { _Failure, _Failure, _Failure, _Failure, _Failure },
+    { _Failure, _Failure, _Failure, _Failure, _Failure, _Failure, _Failure },
     {
         StartMCPSocketServer::InvalidSocketServerPort,
         StartMCPSocketServer::InvalidSocketServerPath,
         StartMCPSocketServer::InvalidSocketServerAuthentication,
         StartMCPSocketServer::InvalidKeepAliveInterval,
-        StartMCPSocketServer::InvalidToolOptions
+        StartMCPSocketServer::InvalidToolOptions,
+        StartMCPSocketServer::InvalidSocketServerEvaluationFunction,
+        StartMCPSocketServer::InvalidSocketServerEvaluationFunction
     },
     SameTest -> MatchQ,
     TestID   -> "Start-InvalidOptions"
@@ -851,24 +869,28 @@ VerificationTest[
 ]
 
 (* A function decides from the bearer token, or None without one; anything but True refuses the request (including a
-   Throw, which must not escape the handler). *)
+   Throw or an abort, which must not escape the handler: the abort would abort this test). *)
 VerificationTest[
     Module[ { seen = { }, server, result },
         server = StartMCPSocketServer[
             $socketTestServerObject,
-            "Authentication" -> Function[ AppendTo[ seen, # ]; Switch[ #, "good", True, "throw", Throw[ 1 ], _, "yes" ] ]
+            "Authentication" -> Function[
+                AppendTo[ seen, # ];
+                Switch[ #, "good", True, "throw", Throw[ 1 ], "abort", (Abort[ ]; True), _, "yes" ]
+            ]
         ];
         result = {
             server[ "Token" ],
             socketTestStatus[ server, socketTestBody[ "ping", 1 ], "Headers" -> { "Authorization" -> "Bearer good" } ],
             socketTestStatus[ server, socketTestBody[ "ping", 1 ], "Headers" -> { "Authorization" -> "Bearer other" } ],
             socketTestStatus[ server, socketTestBody[ "ping", 1 ] ],
-            socketTestStatus[ server, socketTestBody[ "ping", 1 ], "Headers" -> { "Authorization" -> "Bearer throw" } ]
+            socketTestStatus[ server, socketTestBody[ "ping", 1 ], "Headers" -> { "Authorization" -> "Bearer throw" } ],
+            socketTestStatus[ server, socketTestBody[ "ping", 1 ], "Headers" -> { "Authorization" -> "Bearer abort" } ]
         };
         DeleteObject @ server;
         { result, seen }
     ],
-    { { None, 200, 401, 401, 401 }, { "good", "other", None, "throw" } },
+    { { None, 200, 401, 401, 401, 401 }, { "good", "other", None, "throw", "abort" } },
     SameTest -> MatchQ,
     TestID   -> "Auth-Function"
 ]
@@ -1247,6 +1269,28 @@ VerificationTest[
     <| "content" -> { <| "type" -> "text", "text" -> "The tool call was aborted by the user." |> }, "isError" -> True |>,
     SameTest -> MatchQ,
     TestID   -> "ToolsCall-Immediate-Abort"
+]
+
+(* An abort of the evaluation that the handler interrupted (here this test's TimeConstrained) while a tool runs in the
+   handler aborts the tool, and still reaches that evaluation. *)
+VerificationTest[
+    Module[ { client, timed, response },
+        client = socketTestConnect @ $socketServer;
+        timed  = TimeConstrained[
+            socketTestSend[
+                client,
+                socketTestRequest[ $socketServer, socketTestBody[ "tools/call", 7, <| "name" -> "Sleep", "arguments" -> <| "seconds" -> 3 |> |> ] ]
+            ];
+            socketTestRead[ client, 10 ],
+            1
+        ];
+        response = socketTestRead[ client, 10 ];
+        socketTestClose @ client;
+        { timed, response[ "JSON", "result" ] }
+    ],
+    { $Aborted, <| "content" -> { <| "type" -> "text", "text" -> "The tool call was aborted by the user." |> }, "isError" -> True |> },
+    SameTest -> MatchQ,
+    TestID   -> "ToolsCall-Immediate-ExternalAbort"
 ]
 
 VerificationTest[
@@ -1965,15 +2009,22 @@ VerificationTest[
     TestID   -> "Deferred-Disconnected"
 ]
 
-(* An evaluation function that fails rejects the call. *)
+(* An evaluation function that fails with a Throw or an abort rejects the call. The abort must not escape the handler:
+   it would abort this test. *)
 VerificationTest[
-    Module[ { server, response },
-        server   = StartMCPSocketServer[ $socketTestServerObject, "EvaluationFunction" -> Function[ Throw[ "oops" ] ] ];
-        response = socketTestJSON[ server, socketTestBody[ "tools/call", 52, <| "name" -> "Echo", "arguments" -> <| "text" -> "x" |> |> ] ];
-        DeleteObject @ server;
-        response[ "result" ]
+    Map[
+        Module[ { server, response },
+            server   = StartMCPSocketServer[ $socketTestServerObject, "EvaluationFunction" -> # ];
+            response = socketTestJSON[ server, socketTestBody[ "tools/call", 52, <| "name" -> "Echo", "arguments" -> <| "text" -> "x" |> |> ] ];
+            DeleteObject @ server;
+            response[ "result" ]
+        ] &,
+        { Function[ Throw[ "oops" ] ], Function[ Abort[ ] ] }
     ],
-    <| "content" -> { <| "type" -> "text", "text" -> _String |> }, "isError" -> True |>,
+    ConstantArray[
+        <| "content" -> { <| "type" -> "text", "text" -> "The MCP server could not schedule this request." |> }, "isError" -> True |>,
+        2
+    ],
     SameTest -> MatchQ,
     TestID   -> "Deferred-EvaluationFunctionFails"
 ]
@@ -2127,33 +2178,22 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
-(*Other Kernels*)
-(* The expression can be evaluated in another kernel, and the response function applied to its value in a handler in
-   this one: here LocalSubmit evaluates a user-defined tool. *)
+(*Asynchronous Evaluation*)
+(* The expression can be evaluated after the evaluation function has returned, and the response function applied to its
+   value from another evaluation: here a task submitted with SessionSubmit evaluates a user-defined tool. *)
 VerificationTest[
     Module[ { log = { }, server, client, result },
         server = StartMCPSocketServer[
-            MCPServerObject @ <|
-                "Name"         -> "SocketServerLocalSubmitTest",
-                "Location"     -> None,
-                "LLMEvaluator" -> <| "Tools" -> { LLMTool[ "FactorInteger", { "n" -> "Integer" }, { FactorInteger[ #n ], $ProcessID } & ] } |>
-            |>,
+            $socketTestServerObject,
             "EvaluationFunction" -> Function[ info,
-                With[ { respond = info[ "ResponseFunction" ] },
-                    Replace[
-                        info[ "EvaluationExpression" ],
-                        HoldCompleteForm[ eval_ ] :> LocalSubmit[
-                            eval,
-                            HandlerFunctions     -> <| "TaskFinished" -> Function[ AppendTo[ log, respond[ #EvaluationResult ] ] ] |>,
-                            HandlerFunctionsKeys -> { "EvaluationResult" }
-                        ]
-                    ]
+                With[ { respond = info[ "ResponseFunction" ], expression = info[ "EvaluationExpression" ] },
+                    SessionSubmit[ AppendTo[ log, respond @ ReleaseHold @ expression ] ]
                 ]
             ]
         ];
         client = socketTestConnect @ server;
-        socketTestSend[ client, socketTestRequest[ server, socketTestBody[ "tools/call", 1, <| "name" -> "FactorInteger", "arguments" -> <| "n" -> "1001" |> |> ] ] ];
-        result = socketTestRead[ client, 60 ];
+        socketTestSend[ client, socketTestRequest[ server, socketTestBody[ "tools/call", 1, <| "name" -> "Echo", "arguments" -> <| "text" -> "later" |> |> ] ] ];
+        result = socketTestRead[ client, 10 ];
         socketTestClose @ client;
         DeleteObject @ server;
         {
@@ -2162,9 +2202,9 @@ VerificationTest[
             log === { result[ "JSON" ] }
         }
     ],
-    { "text/event-stream", Except[ "{{{7, 1}, {11, 1}, {13, 1}}, " <> ToString @ $ProcessID <> "}", _String? (StringStartsQ[ "{{{7, 1}, {11, 1}, {13, 1}}, " ]) ], True },
+    { "text/event-stream", "later", True },
     SameTest -> MatchQ,
-    TestID   -> "Deferred-OtherKernel"
+    TestID   -> "Deferred-SessionSubmit"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -2503,6 +2543,57 @@ VerificationTest[
     { 500, 1, True, True, True, True },
     SameTest -> MatchQ,
     TestID   -> "InternalFailure-NotificationHandling-Redacted"
+]
+
+(* The same for an internal failure in the response function of a deferred call, which runs after its request was
+   handled: it registers the bearer token of that request itself. *)
+VerificationTest[
+    Module[ { calls = { }, server, client, token, logs, response, files, text, result },
+        server = StartMCPSocketServer[
+            $socketTestServerObject,
+            "Authentication"     -> (StringQ[ # ] &),
+            "EvaluationFunction" -> Function[ info, AppendTo[ calls, info ] ]
+        ];
+        token  = IntegerString[ Hash[ "fake-deferred", "SHA256" ], 16, 64 ];
+        logs   = FileNameJoin @ { CreateDirectory[ ], "InternalFailures" };
+        client = socketTestConnect @ server;
+        socketTestSend[
+            client,
+            socketTestRequest[
+                server,
+                socketTestBody[ "tools/call", 1, <| "name" -> "Echo", "arguments" -> <| "text" -> "x" |> |> ],
+                "Headers" -> { "Authorization" -> "Bearer " <> token }
+            ]
+        ];
+        socketTestEventually[ Length @ calls === 1 ];
+        response = Internal`InheritedBlock[ { Wolfram`AgentTools`Server`toolCallResult },
+            PrependTo[
+                DownValues @ Wolfram`AgentTools`Server`toolCallResult,
+                HoldPattern @ Wolfram`AgentTools`Server`toolCallResult[ r_, l_ ] :>
+                    Wolfram`AgentTools`Common`throwInternalFailure @ Wolfram`AgentTools`Server`toolCallResult[ r, l ]
+            ];
+            Block[ { Wolfram`AgentTools`Common`Private`$internalFailureLogDirectory = logs },
+                Quiet @ calls[[ 1 ]][ "ResponseFunction" ][ "The token is " <> token ]
+            ]
+        ];
+        files  = FileNames[ "*.mx", logs ];
+        text   = ByteArrayToString[ Join @@ ReadByteArray /@ files, "ISO8859-1" ];
+        result = {
+            response[ "error", "code" ],
+            Length @ files,
+            StringContainsQ[ text, "toolCallResult" ],
+            StringFreeQ[ text, StringPartition[ token, 8, 1 ] ],
+            FreeQ[ Import[ First @ files, "MX" ], token ],
+            StringFreeQ[ $LastAgentToolsFailureText, StringPartition[ token, 8, 1 ] ]
+        };
+        socketTestClose @ client;
+        DeleteObject @ server;
+        DeleteDirectory[ DirectoryName @ logs, DeleteContents -> True ];
+        result
+    ],
+    { -32603, 1, True, True, True, True },
+    SameTest -> MatchQ,
+    TestID   -> "InternalFailure-ResponseFunction-Redacted"
 ]
 
 (* ::**************************************************************************************************************:: *)
