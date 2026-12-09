@@ -469,6 +469,8 @@ KEY = "value"
 
 Note: Project-level Codex configuration is stored in `.codex/config.toml`. This lets `InstallMCPServer[{"Codex", "/path/to/project"}]` install a server for just that project.
 
+Note: `InstallMCPServer` and `UninstallMCPServer` read and write `config.toml` with the built-in `Import`/`Export` (`"TOML"` format), so they rewrite the whole file: values in other tables are kept, but comments are removed, keys are re-sorted, and non-ASCII characters are written as `\u` escapes (so that non-ASCII keys stay quoted, as TOML requires). A file that can't be parsed is never rewritten (`InvalidMCPConfiguration`).
+
 ### OpenCode
 
 | Scope | Config Location |

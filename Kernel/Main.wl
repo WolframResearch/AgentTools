@@ -93,7 +93,6 @@ $AgentToolsContexts = {
     "Wolfram`AgentTools`Prompts`",
     "Wolfram`AgentTools`Server`",
     "Wolfram`AgentTools`SupportedClients`",
-    "Wolfram`AgentTools`TOML`",
     "Wolfram`AgentTools`Tools`",
     "Wolfram`AgentTools`UIResources`",
     "Wolfram`AgentTools`Utilities`",
