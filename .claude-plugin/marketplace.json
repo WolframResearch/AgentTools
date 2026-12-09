@@ -6,7 +6,7 @@
 	},
 	"metadata":{
 		"description":"A collection of Wolfram agent skills",
-		"version":"2.2.25"
+		"version":"2.2.33"
 	},
 	"plugins":[
 		{

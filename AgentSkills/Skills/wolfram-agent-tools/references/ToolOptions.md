@@ -121,6 +121,7 @@ DeployAgentTools["ClaudeCode", server, "ProcessEnvironment" -> <|"WIDGET_MAX_ROW
   checkbox for sharing usage data in the settings for agent tools). An explicit `"SubmitUsageData"` wins over that
   setting.
 - **LLMKit:** `WolframAlphaContext` requires an LLMKit subscription, and the other context tools give better results
-  with one. Deploying the `"WolframAlpha"` server without one fails with `LLMKitRequired`. Use `"Wolfram"` instead.
+  with one. Deploying the `"WolframAlpha"` server without one fails with `LLMKitRequired` (or `CloudAccountRequired`
+  if the kernel is not connected to the Wolfram Cloud). Use `"Wolfram"` instead.
 - **Another Wolfram installation:** to make a client start a different installation, pass that installation's
   kernel as `"WolframCommand"`, or simply run the deployment from that installation.

@@ -813,6 +813,8 @@ Controls whether to check LLMKit subscription requirements:
 | `True` (default) | Warns or errors if tools require LLMKit subscription |
 | `False` | Skips the LLMKit check |
 
+LLMKit subscriptions belong to Wolfram Cloud accounts, so if the kernel isn't connected to the Wolfram Cloud, the check issues `CloudAccountRequired` or `CloudAccountSuggested` instead of `LLMKitRequired` or `LLMKitSuggested`. For a server that requires LLMKit (whose installation fails without it), the check first evaluates `CloudConnect[]` to show the login dialog. It does this at most once per kernel session, and only in a notebook front end session (`$Notebooks`, with `$EvaluationEnvironment` `"Session"`), outside of an MCP server and of preemptive evaluations (`$SynchronousEvaluation`). Without a front end, `CloudConnect[]` reads a verification code from stdin, where no one may be there to answer.
+
 ### ApplicationName
 
 Specifies which MCP client the configuration file belongs to:

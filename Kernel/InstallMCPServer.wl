@@ -15,6 +15,7 @@ $enableLLMKit         = Automatic;
 $installToolOptions   = <| |>;
 $installMCPServerName = Automatic;
 $submitUsageData      = Automatic;
+$cloudConnectPrompted = False; (* Whether the LLMKit check has already prompted to connect to the cloud *)
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
@@ -591,9 +592,6 @@ checkLLMKitRequirements // beginDefinition;
 checkLLMKitRequirements[ obj_MCPServerObject ] /; $enableLLMKit === False :=
     None;
 
-checkLLMKitRequirements[ obj_MCPServerObject ] /; llmKitSubscribedQ[ ] :=
-    None;
-
 checkLLMKitRequirements[ obj_MCPServerObject ] :=
     checkLLMKitRequirements[ obj[ "Name" ], obj[ "Tools" ] ];
 
@@ -612,7 +610,15 @@ checkLLMKitRequirements[ name_String, tools: { ___LLMTool } ] := Enclose[
             True, None
         ];
 
-        issueLLMKitMessage[ name, result ]
+        (* LLMKit subscriptions belong to Wolfram Cloud accounts, so ask for a cloud connection first *)
+        If[ result === "Required", promptCloudConnect[ ] ];
+
+        Which[
+            result === None, None,
+            ! TrueQ @ $CloudConnected, issueCloudAccountMessage[ name, result ],
+            llmKitSubscribedQ[ ], None,
+            True, issueLLMKitMessage[ name, result ]
+        ]
     ],
     throwInternalFailure
 ];
@@ -633,8 +639,6 @@ checkLLMKitRequirements // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*issueLLMKitMessage*)
 issueLLMKitMessage // beginDefinition;
-
-issueLLMKitMessage[ name_String, None ] := None;
 
 issueLLMKitMessage[ name_String, "Required" ] := Enclose[
     throwFailure[
@@ -662,6 +666,52 @@ issueLLMKitMessage // endDefinition;
 
 $llmKitSubscribeURL  := getLLMKitInfo[ ][ "buyNowUrl" ];
 $llmKitSubscribeLink := Hyperlink[ "here", $llmKitSubscribeURL ];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*issueCloudAccountMessage*)
+issueCloudAccountMessage // beginDefinition;
+
+issueCloudAccountMessage[ name_String, "Required" ] :=
+    throwFailure[ "CloudAccountRequired", name ];
+
+issueCloudAccountMessage[ name_String, "Suggested" ] := (
+    messagePrint[ "CloudAccountSuggested", name ];
+    "Suggested"
+);
+
+issueCloudAccountMessage // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsubsection::Closed:: *)
+(*promptCloudConnect*)
+(* If the kernel isn't connected to the Wolfram Cloud, shows CloudConnect[]'s login dialog. The LLMKit check calls this
+   only for servers that require LLMKit, since installing them fails without a connection. The prompt is shown at most
+   once per session, since DeployAgentTools[All] runs the check for each client, and only in a notebook front end
+   session: without a front end, CloudConnect[] reads a verification code from stdin, where no one may be there to
+   answer (e.g. in a kernel started by an agent, or in the stdio MCP server, whose stdin is the MCP transport), and a
+   script can use a front end (UsingFrontEnd) with no one there to sign in. It is also not shown:
+   - while an MCP server evaluates a request ($mcpEvaluation), e.g. a socket server in a front end kernel: the dialog
+     would hold up the agent's request until the user answers it;
+   - in a preemptive evaluation ($SynchronousEvaluation), such as a Dynamic's setter or a Button with the default
+     Method: the login dialog refuses to open there, so trying would only use up the prompt.
+   CloudConnect[]'s own messages are silenced, since the caller issues a message about the cloud account instead. *)
+promptCloudConnect // beginDefinition;
+
+promptCloudConnect[ ] :=
+    If[ And[
+            ! TrueQ @ $CloudConnected,
+            TrueQ @ $Notebooks,
+            $EvaluationEnvironment === "Session",
+            ! TrueQ @ $mcpEvaluation,
+            ! TrueQ @ $SynchronousEvaluation,
+            ! TrueQ @ $cloudConnectPrompted
+        ],
+        $cloudConnectPrompted = True;
+        Quiet @ CloudConnect[ ];
+    ];
+
+promptCloudConnect // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
