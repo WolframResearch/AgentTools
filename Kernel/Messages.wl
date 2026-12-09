@@ -1,8 +1,8 @@
 BeginPackage[ "Wolfram`AgentTools`" ];
 
 AgentTools::usage                         = "AgentTools is a symbol for miscellaneous messages.";
-AgentTools::CloudAccountRequired          = "The MCP server \"`1`\" requires a Wolfram Cloud account with an LLMKit subscription to function. Sign in to your account in a Wolfram notebook (for example, with CloudConnect[]), then try again.";
-AgentTools::CloudAccountSuggested         = "Warning: The MCP server \"`1`\" requires a Wolfram Cloud account with an LLMKit subscription for full functionality. Sign in to your account in a Wolfram notebook (for example, with CloudConnect[]).";
+AgentTools::CloudAccountRequired          = "The MCP server \"`1`\" requires a Wolfram Cloud account with an LLMKit subscription to function. Sign in to your account in a Wolfram notebook, then try again.";
+AgentTools::CloudAccountSuggested         = "Warning: The MCP server \"`1`\" requires a Wolfram Cloud account with an LLMKit subscription for full functionality. Sign in to your account in a Wolfram notebook.";
 AgentTools::DeleteBuiltInMCPServer        = "The MCP server named \"`1`\" is built-in and cannot be deleted.";
 AgentTools::DeletedMCPServerObject        = "The MCP server \"`1`\" no longer exists.";
 AgentTools::DevelopmentModeUnavailable    = "Development mode is not available from `1`. This option requires an unbuilt paclet with a Scripts directory.";

@@ -610,10 +610,12 @@ checkLLMKitRequirements[ name_String, tools: { ___LLMTool } ] := Enclose[
             True, None
         ];
 
+        (* LLMKit subscriptions belong to Wolfram Cloud accounts, so ask for a cloud connection first *)
+        If[ result === "Required", promptCloudConnect[ ] ];
+
         Which[
             result === None, None,
-            (* LLMKit subscriptions belong to Wolfram Cloud accounts, so ask for a cloud connection first *)
-            ! cloudConnectedQ[ ], issueCloudAccountMessage[ name, result ],
+            ! TrueQ @ $CloudConnected, issueCloudAccountMessage[ name, result ],
             llmKitSubscribedQ[ ], None,
             True, issueLLMKitMessage[ name, result ]
         ]
@@ -682,38 +684,34 @@ issueCloudAccountMessage // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
-(*cloudConnectedQ*)
-(* Whether the kernel is connected to the Wolfram Cloud. If it isn't, and someone can answer a login prompt, first
-   prompts the user to connect. The prompt is shown at most once per session, since DeployAgentTools[All] runs the LLMKit
-   check for each client. CloudConnect[] shows a login dialog in a notebook front end and otherwise reads a verification
-   code from stdin, so it is not called:
-   - while an MCP server evaluates a request ($mcpEvaluation): agent code can run in the stdio server's own kernel, a
-     "Session" kernel whose stdin is the MCP transport, so the terminal prompt would block the server and consume the
-     client's next message;
-   - in a preemptive evaluation ($SynchronousEvaluation), such as the preferences dialog's PopupMenu: the login dialog
-     refuses to open there, so trying would only use up the once-per-session prompt;
-   - without a front end, unless stdin is a terminal: when stdin is a pipe ($BatchInput), e.g. in a kernel started with
-     RunProcess, the terminal prompt waits forever (TimeConstrained can't interrupt it), and a linked kernel ($Linked)
-     has no terminal.
+(*promptCloudConnect*)
+(* If the kernel isn't connected to the Wolfram Cloud, shows CloudConnect[]'s login dialog. The LLMKit check calls this
+   only for servers that require LLMKit, since installing them fails without a connection. The prompt is shown at most
+   once per session, since DeployAgentTools[All] runs the check for each client, and only in a notebook front end
+   session: without a front end, CloudConnect[] reads a verification code from stdin, where no one may be there to
+   answer (e.g. in a kernel started by an agent, or in the stdio MCP server, whose stdin is the MCP transport), and a
+   script can use a front end (UsingFrontEnd) with no one there to sign in. It is also not shown:
+   - while an MCP server evaluates a request ($mcpEvaluation), e.g. a socket server in a front end kernel: the dialog
+     would hold up the agent's request until the user answers it;
+   - in a preemptive evaluation ($SynchronousEvaluation), such as a Dynamic's setter or a Button with the default
+     Method: the login dialog refuses to open there, so trying would only use up the prompt.
    CloudConnect[]'s own messages are silenced, since the caller issues a message about the cloud account instead. *)
-cloudConnectedQ // beginDefinition;
+promptCloudConnect // beginDefinition;
 
-cloudConnectedQ[ ] := (
+promptCloudConnect[ ] :=
     If[ And[
             ! TrueQ @ $CloudConnected,
+            TrueQ @ $Notebooks,
             $EvaluationEnvironment === "Session",
             ! TrueQ @ $mcpEvaluation,
             ! TrueQ @ $SynchronousEvaluation,
-            TrueQ @ $Notebooks || ( ! TrueQ @ $BatchInput && ! TrueQ @ $Linked ),
             ! TrueQ @ $cloudConnectPrompted
         ],
         $cloudConnectPrompted = True;
-        Quiet @ CloudConnect[ ]
+        Quiet @ CloudConnect[ ];
     ];
-    TrueQ @ $CloudConnected
-);
 
-cloudConnectedQ // endDefinition;
+promptCloudConnect // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)

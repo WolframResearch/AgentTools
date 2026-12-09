@@ -440,14 +440,13 @@ VerificationTest[
     TestID   -> "CheckLLMKitRequirements-DisabledSkipsCheck"
 ]
 
-(* Without a cloud connection, the LLMKit check prompts to connect (at most once per session, and only where someone can
-   answer: in a notebook or an interactive terminal, outside of an MCP server and of preemptive evaluations) and asks for
-   a cloud account instead of an LLMKit subscription if the kernel is still not connected. llmKitCloudCheck runs the
-   check n times for a new server with the given default tool, in a kernel that has never prompted. The keys of state
-   (all False by default) mock the cloud state: "Connected" (initially), "Connects" (whether CloudConnect connects),
-   "Subscribed" (LLMKit), and the kernel: "MCPEvaluation" (running in an MCP server), "Notebooks", "Linked", "BatchInput"
-   (stdin is not a terminal), and "Synchronous" (a preemptive evaluation). The defaults are an interactive terminal.
-   Returns the check results and the number of prompts. *)
+(* Without a cloud connection, the LLMKit check asks for a cloud account instead of an LLMKit subscription. For a server
+   that requires LLMKit, it first prompts to connect: at most once per session, and only in a notebook front end
+   session, outside of an MCP server and of preemptive evaluations. llmKitCloudCheck runs the check n times for a new
+   server with the given default tool, in a kernel that has never prompted. The keys of state mock the cloud state:
+   "Connected" (initially), "Connects" (whether CloudConnect connects), "Subscribed" (LLMKit), and the kernel:
+   "Notebooks" (a front end), "MCPEvaluation" (running in an MCP server), and "Synchronous" (a preemptive evaluation).
+   They are all False by default, except "Notebooks". Returns the check results and the number of prompts. *)
 llmKitCloudCheck[ tool_String, env_String, n_Integer, state_Association ] := Module[ { server, prompts = 0, results },
     server = CreateMCPServer[
         StringJoin[ "TestServer_LLMKitCloud_", CreateUUID[ ] ],
@@ -461,9 +460,7 @@ llmKitCloudCheck[ tool_String, env_String, n_Integer, state_Association ] := Mod
             Wolfram`AgentTools`Common`llmKitSubscribedQ = ( Lookup[ state, "Subscribed", False ] & ),
             Wolfram`AgentTools`Common`getLLMKitInfo     = ( <| "buyNowUrl" -> "https://www.wolfram.com" |> & ),
             Wolfram`AgentTools`Common`$mcpEvaluation    = Lookup[ state, "MCPEvaluation", False ],
-            $Notebooks             = Lookup[ state, "Notebooks", False ],
-            $Linked                = Lookup[ state, "Linked", False ],
-            $BatchInput            = Lookup[ state, "BatchInput", False ],
+            $Notebooks             = Lookup[ state, "Notebooks", True ],
             $SynchronousEvaluation = Lookup[ state, "Synchronous", False ],
             Wolfram`AgentTools`InstallMCPServer`Private`$cloudConnectPrompted = False
         },
@@ -474,14 +471,6 @@ llmKitCloudCheck[ tool_String, env_String, n_Integer, state_Association ] := Mod
 ];
 
 VerificationTest[
-    llmKitCloudCheck[ "WolframLanguageContext", "Script", 1, <| |> ],
-    { { "Suggested" }, 0 },
-    { AgentTools::CloudAccountSuggested },
-    SameTest -> SameQ,
-    TestID   -> "CheckLLMKitRequirements-NoCloudScript"
-]
-
-VerificationTest[
     llmKitCloudCheck[ "WolframAlphaContext", "Session", 2, <| |> ],
     { { Failure[ "AgentTools::CloudAccountRequired", _ ], Failure[ "AgentTools::CloudAccountRequired", _ ] }, 1 },
     { AgentTools::CloudAccountRequired, AgentTools::CloudAccountRequired },
@@ -490,23 +479,57 @@ VerificationTest[
 ]
 
 VerificationTest[
-    llmKitCloudCheck[ "WolframLanguageContext", "Session", 1, <| "Connects" -> True |> ],
-    { { "Suggested" }, 1 },
-    { AgentTools::LLMKitSuggested },
+    llmKitCloudCheck[ "WolframAlphaContext", "Session", 1, <| "Connects" -> True, "Subscribed" -> True |> ],
+    { { None }, 1 },
     SameTest -> SameQ,
     TestID   -> "CheckLLMKitRequirements-PromptConnects"
 ]
 
-(* Agent code can run in the stdio MCP server's own kernel, a "Session" kernel whose stdin is the MCP transport *)
+(* Installing a server that only suggests LLMKit succeeds anyway, so it doesn't prompt *)
 VerificationTest[
-    llmKitCloudCheck[ "WolframLanguageContext", "Session", 1, <| "MCPEvaluation" -> True |> ],
+    llmKitCloudCheck[ "WolframLanguageContext", "Session", 1, <| |> ],
     { { "Suggested" }, 0 },
     { AgentTools::CloudAccountSuggested },
     SameTest -> SameQ,
+    TestID   -> "CheckLLMKitRequirements-NoPromptSuggested"
+]
+
+(* Without a front end, CloudConnect[] reads a verification code from stdin, where no one may be there to answer *)
+VerificationTest[
+    llmKitCloudCheck[ "WolframAlphaContext", "Session", 1, <| "Notebooks" -> False |> ],
+    { { Failure[ "AgentTools::CloudAccountRequired", _ ] }, 0 },
+    { AgentTools::CloudAccountRequired },
+    SameTest -> MatchQ,
+    TestID   -> "CheckLLMKitRequirements-NoPromptWithoutFrontEnd"
+]
+
+(* A script can use a front end (UsingFrontEnd), but no one is there to sign in *)
+VerificationTest[
+    llmKitCloudCheck[ "WolframAlphaContext", "Script", 1, <| |> ],
+    { { Failure[ "AgentTools::CloudAccountRequired", _ ] }, 0 },
+    { AgentTools::CloudAccountRequired },
+    SameTest -> MatchQ,
+    TestID   -> "CheckLLMKitRequirements-NoPromptInScript"
+]
+
+(* The dialog would hold up the agent's request, e.g. in a socket server running in a front end kernel *)
+VerificationTest[
+    llmKitCloudCheck[ "WolframAlphaContext", "Session", 1, <| "MCPEvaluation" -> True |> ],
+    { { Failure[ "AgentTools::CloudAccountRequired", _ ] }, 0 },
+    { AgentTools::CloudAccountRequired },
+    SameTest -> MatchQ,
     TestID   -> "CheckLLMKitRequirements-NoPromptInMCPServer"
 ]
 
-(* A server without LLMKit tools never prompts *)
+(* The login dialog refuses to open in a preemptive evaluation, such as a Dynamic's setter *)
+VerificationTest[
+    llmKitCloudCheck[ "WolframAlphaContext", "Session", 1, <| "Synchronous" -> True |> ],
+    { { Failure[ "AgentTools::CloudAccountRequired", _ ] }, 0 },
+    { AgentTools::CloudAccountRequired },
+    SameTest -> MatchQ,
+    TestID   -> "CheckLLMKitRequirements-NoPromptPreemptive"
+]
+
 VerificationTest[
     llmKitCloudCheck[ "WolframLanguageEvaluator", "Session", 1, <| |> ],
     { { None }, 0 },
@@ -514,40 +537,21 @@ VerificationTest[
     TestID   -> "CheckLLMKitRequirements-NoLLMKitToolsNoPrompt"
 ]
 
-(* A notebook front end kernel is linked, but can show the login dialog *)
+(* With a cloud connection, the check asks for an LLMKit subscription *)
 VerificationTest[
-    llmKitCloudCheck[ "WolframLanguageContext", "Session", 1, <| "Notebooks" -> True, "Linked" -> True |> ],
-    { { "Suggested" }, 1 },
-    { AgentTools::CloudAccountSuggested },
-    SameTest -> SameQ,
-    TestID   -> "CheckLLMKitRequirements-PromptInNotebook"
+    llmKitCloudCheck[ "WolframAlphaContext", "Session", 1, <| "Connected" -> True |> ],
+    { { Failure[ "AgentTools::LLMKitRequired", _ ] }, 0 },
+    { AgentTools::LLMKitRequired },
+    SameTest -> MatchQ,
+    TestID   -> "CheckLLMKitRequirements-ConnectedNotSubscribedRequired"
 ]
 
-(* The login dialog refuses to open in a preemptive evaluation, such as the preferences dialog's PopupMenu *)
 VerificationTest[
-    llmKitCloudCheck[ "WolframLanguageContext", "Session", 1, <| "Notebooks" -> True, "Linked" -> True, "Synchronous" -> True |> ],
+    llmKitCloudCheck[ "WolframLanguageContext", "Session", 1, <| "Connected" -> True |> ],
     { { "Suggested" }, 0 },
-    { AgentTools::CloudAccountSuggested },
+    { AgentTools::LLMKitSuggested },
     SameTest -> SameQ,
-    TestID   -> "CheckLLMKitRequirements-NoPromptPreemptive"
-]
-
-(* Without a front end, the terminal prompt would wait forever when stdin is a pipe (e.g. a kernel started by RunProcess) *)
-VerificationTest[
-    llmKitCloudCheck[ "WolframLanguageContext", "Session", 1, <| "BatchInput" -> True |> ],
-    { { "Suggested" }, 0 },
-    { AgentTools::CloudAccountSuggested },
-    SameTest -> SameQ,
-    TestID   -> "CheckLLMKitRequirements-NoPromptPipedInput"
-]
-
-(* A linked kernel without a front end, such as the WolframLanguageEvaluator's "Local" sandbox, has no terminal *)
-VerificationTest[
-    llmKitCloudCheck[ "WolframLanguageContext", "Session", 1, <| "Linked" -> True |> ],
-    { { "Suggested" }, 0 },
-    { AgentTools::CloudAccountSuggested },
-    SameTest -> SameQ,
-    TestID   -> "CheckLLMKitRequirements-NoPromptLinkedKernel"
+    TestID   -> "CheckLLMKitRequirements-ConnectedNotSubscribedSuggested"
 ]
 
 VerificationTest[
