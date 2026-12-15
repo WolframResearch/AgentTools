@@ -105,7 +105,7 @@ Wherever a skill is accepted (`InstallAgentSkills`, an `AgentToolsObject`'s `"Ag
 | `"Publisher/Paclet/skill-name"`, `"Paclet/skill-name"` | A paclet-defined skill (see [Paclet Extension](#paclet-extension)). |
 | `"skill-name"` | A built-in skill (internal registry `$defaultAgentSkills`: `wolfram-agent-tools`, `wolfram-alpha`, `wolfram-debugging`, `wolfram-language`, `wolfram-notebooks`, `wolfram-paclets`; see [Built-in skills](#built-in-skills)). Other names → `AgentSkillNotFound`. |
 
-AgentTools never calls ``LLMSkillQ`` or other LLMFunctions internals; it reads an `LLMSkill`'s data association directly (`HoldPattern[LLMSkill][as_Association]`), which also works for deserialized skills. To *create* `LLMSkill`s it uses only the public constructors `LLMSkill[File[dir]]` and `LLMSkill[{name, description}, body]` (the association constructor requires LLMFunctions internals).
+AgentTools never calls ``LLMSkillQ`` or other LLMFunctions internals; it reads an `LLMSkill`'s data association directly (`HoldPattern[LLMSkill][as_Association]`), which also works for deserialized skills. The exception is the body: in LLMFunctions 2.4 and later (Wolfram 16.0), `LLMSkill[File[dir]]` stores a `"File"` key instead of `"Body"`, so a missing `"Body"` is taken from the public `"Body"` property, which reads `SKILL.md` (`skillDefinitionData`; such a skill is invalid once that file is gone). To *create* `LLMSkill`s it uses only the public constructors `LLMSkill[File[dir]]` and `LLMSkill[{name, description}, body]` (the association constructor requires LLMFunctions internals).
 
 ### Normalized skill source (internal)
 

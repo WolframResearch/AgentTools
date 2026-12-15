@@ -215,6 +215,7 @@ BeginPackage[ "Wolfram`AgentTools`Common`" ];
 `getAgentToolsItemDeclaration;
 `resolvePacletBundle;
 `resolvePacletSkill;
+`skillDefinitionData;
 
 (* Agent skills (AgentSkills.wl): *)
 `$defaultAgentSkills;

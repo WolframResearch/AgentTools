@@ -250,7 +250,7 @@ A definition file evaluates to an `LLMSkill[...]` or to an association:
 | `"Body"` | String | Yes | Markdown instructions (the body of the generated `SKILL.md`) |
 | `"License"`, `"Compatibility"`, `"AllowedTools"`, `"Metadata"`, `"AdditionalFrontmatter"` | | No | Additional frontmatter |
 
-In `.wl` files, use an association or `LLMSkill[{name, description}, body]`; `.wxf`/`.mx` files may contain serialized `LLMSkill`s. An `LLMSkill`'s `"Location"` is only used if it is a skill directory inside one of the paclet's extension roots (a relative location is resolved against the directory of the definition file); any other location (e.g. an absolute path from the author's machine) is ignored, and `SKILL.md` is generated from the skill's fields.
+In `.wl` files, use an association or `LLMSkill[{name, description}, body]`; `.wxf`/`.mx` files may contain serialized `LLMSkill`s. An `LLMSkill`'s `"Location"` is only used if it is a skill directory inside one of the paclet's extension roots (a relative location is resolved against the directory of the definition file); any other location (e.g. an absolute path from the author's machine) is ignored, and `SKILL.md` is generated from the skill's fields. With LLMFunctions 2.4 and later (Wolfram 16.0), an `LLMSkill[File[dir]]` does not contain its body (its `"Body"` property reads `SKILL.md` from `dir`), so it can only be generated where that file exists: ship the skill directory itself instead.
 
 Skill names must be 1 to 64 lowercase letters, digits, and hyphens, without leading, trailing, or consecutive hyphens.
 
