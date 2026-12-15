@@ -199,6 +199,99 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*AllowPacletInstall*)
+(* The mock paclets are unloaded, and PacletInstall is stubbed to record its calls and load a mock paclet again. *)
+$installCalls = { };
+
+withMockPacletInstall // Attributes = { HoldFirst };
+withMockPacletInstall[ eval_ ] := Block[
+    {
+        PacletInstall = Function[ { name },
+            AppendTo[ $installCalls, name ];
+            If[ MemberQ[ FileNameTake /@ $mockPacletDirectories, name ],
+                PacletDirectoryLoad @ FileNameJoin @ { $testResourceDirectory, name };
+                First @ PacletFind @ name,
+                $Failed
+            ]
+        ]
+    },
+    eval
+];
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*ResolveLLMTool*)
+VerificationTest[
+    PacletDirectoryUnload /@ $mockPacletDirectories;
+    $installCalls = { };
+    { withMockPacletInstall @ ResolveLLMTool[ "MockMCPPacletTest/TestTool" ], $installCalls },
+    { Failure[ "ResolveLLMTool::PacletNotInstalled", _ ], { } },
+    { ResolveLLMTool::PacletNotInstalled },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveLLMTool-AllowPacletInstall-Default"
+]
+
+VerificationTest[
+    $installCalls = { };
+    { withMockPacletInstall @ ResolveLLMTool[ "MockMCPPacletTest/TestTool", "AllowPacletInstall" -> True ], $installCalls },
+    { _LLMTool? (#[ "Name" ] === "TestTool" &), { "MockMCPPacletTest" } },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveLLMTool-AllowPacletInstall"
+]
+
+(* Nothing is installed for installed paclets or names that are not paclet-qualified: *)
+VerificationTest[
+    $installCalls = { };
+    {
+        withMockPacletInstall @ ResolveLLMTool[ "MockMCPPacletTest/TestTool", "AllowPacletInstall" -> True ],
+        withMockPacletInstall @ ResolveLLMTool[ "WolframAlpha", "AllowPacletInstall" -> True ],
+        $installCalls
+    },
+    { _LLMTool, _LLMTool, { } },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveLLMTool-AllowPacletInstall-NotNeeded"
+]
+
+VerificationTest[
+    $installCalls = { };
+    { withMockPacletInstall @ ResolveLLMTool[ "NoSuchMockPaclet/SomeTool", "AllowPacletInstall" -> True ], $installCalls },
+    { Failure[ "ResolveLLMTool::PacletNotInstalled", _ ], { "NoSuchMockPaclet" } },
+    { ResolveLLMTool::PacletNotInstalled },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveLLMTool-AllowPacletInstall-InstallFails"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*ResolveLLMSkill*)
+VerificationTest[
+    PacletDirectoryUnload /@ $mockPacletDirectories;
+    $installCalls = { };
+    { withMockPacletInstall @ ResolveLLMSkill[ "MockMCPPacletSkills/directory-skill" ], $installCalls },
+    { Failure[ "ResolveLLMSkill::PacletNotInstalled", _ ], { } },
+    { ResolveLLMSkill::PacletNotInstalled },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveLLMSkill-AllowPacletInstall-Default"
+]
+
+VerificationTest[
+    $installCalls = { };
+    { withMockPacletInstall @ ResolveLLMSkill[ "MockMCPPacletSkills/directory-skill", "AllowPacletInstall" -> True ], $installCalls },
+    { HoldPattern[ LLMSkill ][ KeyValuePattern[ "Name" -> "directory-skill" ] ], { "MockMCPPacletSkills" } },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveLLMSkill-AllowPacletInstall"
+]
+
+VerificationTest[
+    $installCalls = { };
+    { withMockPacletInstall @ ResolveLLMSkill[ "wolfram-language", "AllowPacletInstall" -> True ], $installCalls },
+    { HoldPattern[ LLMSkill ][ KeyValuePattern[ "Name" -> "wolfram-language" ] ], { } },
+    SameTest -> MatchQ,
+    TestID   -> "ResolveLLMSkill-AllowPacletInstall-NotNeeded"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Cleanup*)
 (* :!CodeAnalysis::BeginBlock:: *)
 (* :!CodeAnalysis::Disable::PrivateContextSymbol:: *)

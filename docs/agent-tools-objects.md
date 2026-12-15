@@ -92,6 +92,8 @@ ResolveLLMSkill[ "PublisherID/MyPaclet/using-my-paclet" ]
 (* LLMSkill[<|"Name" -> "using-my-paclet", ...|>] *)
 ```
 
+By default, a skill of a paclet that is not installed gives a `PacletNotInstalled` failure. With `"AllowPacletInstall" -> True`, the paclet is installed first, as `DeployAgentTools` does. `ResolveLLMTool` (see [tools.md](tools.md)) has the same option.
+
 ### Properties
 
 | Property | Description |

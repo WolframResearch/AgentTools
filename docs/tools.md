@@ -315,7 +315,7 @@ ResolveLLMTool[ "PublisherID/MyPaclet/CustomTool" ]
 (* LLMTool[<|"Name" -> "CustomTool", ...|>] *)
 ```
 
-Names that do not resolve give a `Failure` (`ToolNameNotFound`, `PacletToolNotFound`, or `PacletNotInstalled`).
+Names that do not resolve give a `Failure` (`ToolNameNotFound`, `PacletToolNotFound`, or `PacletNotInstalled`). With `"AllowPacletInstall" -> True` (default `False`), the paclet of a paclet-qualified name is installed first if it is not installed, as `DeployAgentTools` does; an installed paclet is not updated.
 
 ### Inline Definition
 
