@@ -56,6 +56,8 @@ PacletObject[ <|
                 "Wolfram`AgentTools`MCPServerObjectQ",
                 "Wolfram`AgentTools`MCPServerObjects",
                 "Wolfram`AgentTools`MCPSocketServerObject",
+                "Wolfram`AgentTools`ResolveLLMSkill",
+                "Wolfram`AgentTools`ResolveLLMTool",
                 "Wolfram`AgentTools`RunCloudMCPServer",
                 "Wolfram`AgentTools`StartMCPServer",
                 "Wolfram`AgentTools`StartMCPSocketServer",

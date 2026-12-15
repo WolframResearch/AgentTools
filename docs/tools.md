@@ -303,6 +303,20 @@ CreateMCPServer[ "MyServer", <|
 
 See [paclet-extensions.md](paclet-extensions.md) for details on how paclets declare tools.
 
+### Resolve a Tool by Name
+
+`ResolveLLMTool[name]` gives the `LLMTool` that a tool name resolves to in a server's `"Tools"`: a built-in tool, a paclet-qualified tool, a Chatbook tool, or a tool from the Wolfram LLM Tool Repository (looked up last, so an unknown name can take a network request):
+
+```wl
+ResolveLLMTool[ "WolframLanguageEvaluator" ]
+(* LLMTool[<|"Name" -> "WolframLanguageEvaluator", ...|>] *)
+
+ResolveLLMTool[ "PublisherID/MyPaclet/CustomTool" ]
+(* LLMTool[<|"Name" -> "CustomTool", ...|>] *)
+```
+
+Names that do not resolve give a `Failure` (`ToolNameNotFound`, `PacletToolNotFound`, or `PacletNotInstalled`). With `"AllowPacletInstall" -> True` (default `False`), the paclet of a paclet-qualified name is installed first if it is not installed, as `DeployAgentTools` does; an installed paclet is not updated.
+
 ### Inline Definition
 
 ```wl
@@ -636,7 +650,7 @@ InstallMCPServer[
 - `Kernel/Tools/PacletDocumentation/` - Documentation editing tools
 - `Kernel/Tools/PacletTools/` - Paclet check/build/submit tools
 - `Kernel/UIResources.wl` - UI resource registry for MCP Apps
-- `Kernel/MCPServerObject.wl` - Tool validation and normalization
+- `Kernel/MCPServerObject.wl` - Tool validation and normalization, and `ResolveLLMTool`
 - `Kernel/Server/Shared.wl` - Protocol handling for `tools/list` and `tools/call` (including `toolSchema`, which sanitizes tool schema `"pattern"` fields for JSON Schema consumers)
 - `Kernel/Utilities.wl` - `toJSRegex`, the ICU/PCRE → ECMA 262 regex conversion used by `toolSchema`
 - `Kernel/DefaultServers.wl` - Server configurations with `"Tools"` settings
@@ -644,6 +658,7 @@ InstallMCPServer[
 - `Kernel/PacletExtension.wl` - Paclet-qualified tool resolution (see [paclet-extensions.md](paclet-extensions.md))
 - `Kernel/MCPRoots.wl` - Project-root handshake (`$mcpRoot`); see [mcp-roots.md](mcp-roots.md)
 - `Tests/Tools.wlt` - Tests for tool functionality
+- `Tests/ResolveLLM.wlt` - Tests for `ResolveLLMTool` and `ResolveLLMSkill`
 - `Tests/PacletTools.wlt` - Tests for CheckPaclet, BuildPaclet, and SubmitPaclet
 - `Tests/ToolOptions.wlt` - Tests for tool options system
 - `Specs/ToolOptions.md` - Design specification for tool options

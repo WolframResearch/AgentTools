@@ -567,6 +567,32 @@ agentToolsObjects // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*ResolveLLMSkill*)
+ResolveLLMSkill // beginDefinition;
+ResolveLLMSkill // Options = { "AllowPacletInstall" -> False };
+
+ResolveLLMSkill[ name_String? StringQ, opts: OptionsPattern[ ] ] :=
+    catchMine @ resolveLLMSkill[ name, TrueQ @ OptionValue[ "AllowPacletInstall" ] ];
+
+ResolveLLMSkill // endExportedDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*resolveLLMSkill*)
+(* Resolves a skill name as the agent skills of an AgentToolsObject are resolved (see toLLMSkill): a built-in skill or a
+   paclet-qualified skill. With allowInstall, the paclet of a paclet-qualified name is installed first if it is not
+   installed (as DeployAgentTools does). *)
+resolveLLMSkill // beginDefinition;
+
+resolveLLMSkill[ name_String, allowInstall_ ] := (
+    If[ allowInstall && pacletQualifiedNameQ @ name, ensurePacletForInstall @ name ];
+    toLLMSkill @ name
+);
+
+resolveLLMSkill // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Package Footer*)
 addToMXInitialization[
     $DefaultAgentTools

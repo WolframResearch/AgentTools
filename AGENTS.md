@@ -43,7 +43,7 @@ See [building.md](docs/building.md) for detailed instructions.
   - `AgentTools.wl`: Main entry point which loads an MX file if available, otherwise proceeds to `Main.wl`
   - `Main.wl`: Entry point for loading other package files; exported symbols must be declared here
   - `AgentSkills.wl`: [Agent skills](docs/agent-tools-objects.md) — normalizing skill specifications (`LLMSkill`, skill directories, paclet skills) into sources, deterministic `SKILL.md` generation, the built-in skill registry (`$defaultAgentSkills`: the skills shipped in `Assets/AgentSkills/`, resolved through the paclet's `"AgentSkills"` asset), hashing (line-ending-normalized manifests), the exported low-level `InstallAgentSkills`/`UninstallAgentSkills`, and the skill registry (`$deploymentsPath/.SkillRegistry`) that reference-counts skill directories shared by several deployments
-  - `AgentToolsObject.wl`: `AgentToolsObject` (bundles of MCP servers and agent skills: built-in, paclet-defined, or ad hoc), `AgentToolsObjects`, and `$DefaultAgentTools` (the built-in bundles: each default MCP server plus its built-in agent skills)
+  - `AgentToolsObject.wl`: `AgentToolsObject` (bundles of MCP servers and agent skills: built-in, paclet-defined, or ad hoc), `AgentToolsObjects`, `$DefaultAgentTools` (the built-in bundles: each default MCP server plus its built-in agent skills), and `ResolveLLMSkill` (the `LLMSkill` of a built-in or paclet-qualified skill name, resolved as for a bundle's `"AgentSkills"`)
   - `Common.wl`: Common utilities and [error handling](docs/error-handling.md)
   - `CommonSymbols.wl`: Any symbols shared between paclet files must be declared here
   - `CreateMCPServer.wl`: Implementation for creating MCP servers
@@ -54,7 +54,7 @@ See [building.md](docs/building.md) for detailed instructions.
   - `InstallMCPServer.wl`: Implementation for installing MCP servers for use in some common MCP client applications
   - `MCPClientRequests.wl`: Server-to-client request infrastructure (request registry, response correlation, notification dispatch) used by [MCP roots](docs/mcp-roots.md) and other server-initiated requests
   - `MCPRoots.wl`: [MCP roots](docs/mcp-roots.md) handshake — issues `roots/list`, normalizes `file://` URIs (including malformed Windows variants), and applies the selected directory to the kernel, evaluator, and `RunProcess` calls
-  - `MCPServerObject.wl`: Defines the MCP server object format, including its `MCPServerObject` upvalues (`DeleteObject`, `LLMConfiguration`, and `CloudDeploy`)
+  - `MCPServerObject.wl`: Defines the MCP server object format, including its `MCPServerObject` upvalues (`DeleteObject`, `LLMConfiguration`, and `CloudDeploy`), and `ResolveLLMTool` (the `LLMTool` of a tool name, resolved as for a server's `"Tools"`)
   - `Messages.wl`: Definitions for error messages
   - `PacletExtension.wl`: Paclet discovery, name resolution, and definition loading for the [paclet extension](docs/paclet-extensions.md) system, including multiple `"AgentTools"` entries per paclet, implicit bundles, and `"AgentSkills"`
   - `PreferencesContent.wl`: Implementation of `CreatePreferencesContent`, which builds the toolset configuration UI for the system preferences dialog (see [preferences-content.md](docs/preferences-content.md))
