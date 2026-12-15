@@ -1,9 +1,9 @@
 ---
-name: verify
-description: Runtime-verify AgentTools changes — drive the real MCP tool pipeline and render MCP Apps viewers in a browser to observe results at their surface.
+name: verify-mcp-apps
+description: Verify MCP Apps changes end to end — produce a tool's UI result (cloud-deployed notebook and `_meta.notebookUrl`) through the real tool pipeline and render the viewers in `Assets/Apps/` in a browser harness. Use for changes to MCP Apps viewers or to tools' UI results, not as a general pre-commit check.
 ---
 
-# Verifying AgentTools changes at runtime
+# Verifying MCP Apps changes end to end
 
 ## Wolfram Language side (tools, server, UI results)
 
