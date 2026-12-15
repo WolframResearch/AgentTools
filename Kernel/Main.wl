@@ -42,6 +42,8 @@ System`DeployAgentTools;
 `MCPServerObjectQ;
 `MCPServerObjects;
 `MCPSocketServerObject;
+`ResolveLLMSkill;
+`ResolveLLMTool;
 `RunCloudMCPServer;
 `StartMCPServer;
 `StartMCPSocketServer;
@@ -146,6 +148,8 @@ $AgentToolsProtectedNames = "Wolfram`AgentTools`" <> # & /@ {
     "MCPServerObjectQ",
     "MCPServerObjects",
     "MCPSocketServerObject",
+    "ResolveLLMSkill",
+    "ResolveLLMTool",
     "RunCloudMCPServer",
     "StartMCPServer",
     "StartMCPSocketServer",

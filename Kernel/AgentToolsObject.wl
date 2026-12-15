@@ -567,6 +567,15 @@ agentToolsObjects // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*ResolveLLMSkill*)
+(* Resolves a skill name as the agent skills of an AgentToolsObject are resolved (see toLLMSkill): a built-in skill or a
+   paclet-qualified skill. *)
+ResolveLLMSkill // beginDefinition;
+ResolveLLMSkill[ name_String? StringQ ] := catchMine @ toLLMSkill @ name;
+ResolveLLMSkill // endExportedDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Package Footer*)
 addToMXInitialization[
     $DefaultAgentTools

@@ -976,6 +976,25 @@ filterServersByPattern // endDefinition;
 
 (* ::**************************************************************************************************************:: *)
 (* ::Section::Closed:: *)
+(*ResolveLLMTool*)
+ResolveLLMTool // beginDefinition;
+ResolveLLMTool[ name_String? StringQ ] := catchMine @ resolveLLMTool @ name;
+ResolveLLMTool // endExportedDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
+(*resolveLLMTool*)
+(* Resolves a tool name as the tools of an MCP server are resolved (see getToolList): a built-in tool, a
+   paclet-qualified tool, a Chatbook tool, or a tool from the Wolfram LLM Tool Repository. *)
+resolveLLMTool // beginDefinition;
+resolveLLMTool[ name_String ] := resolveLLMTool[ name, toLLMTools @ name ];
+resolveLLMTool[ name_String, { tool_LLMTool } ] := tool;
+(* For example, a paclet tool that is declared but has no definition file: *)
+resolveLLMTool[ name_String, _ ] := throwFailure[ "ToolNameNotFound", name ];
+resolveLLMTool // endDefinition;
+
+(* ::**************************************************************************************************************:: *)
+(* ::Section::Closed:: *)
 (*Package Footer*)
 addToMXInitialization[
     Null

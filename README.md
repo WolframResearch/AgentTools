@@ -286,6 +286,8 @@ CreateMCPServer["My MCP Server", <|
 | `DeployAgentTools[target, tools]` | Deploy a bundle of MCP servers and agent skills (an `AgentToolsObject` or its name) to a client (see [docs/agent-tools-objects.md](docs/agent-tools-objects.md)) |
 | `InstallAgentSkills[client, skills]` | Copy agent skills into a client's skills directory (untracked) |
 | `UninstallAgentSkills[client, names]` | Remove agent skills from a client's skills directory (untracked) |
+| `ResolveLLMTool[name]` | The `LLMTool` that a tool name resolves to in an MCP server (built-in, paclet-qualified, Chatbook, or Wolfram LLM Tool Repository) |
+| `ResolveLLMSkill[name]` | The `LLMSkill` that a skill name resolves to in a bundle (built-in or paclet-qualified) |
 | `DeployAgentTools[All]` | Deploy tools to every client in `$SupportedClients` (see [docs/deploy-agent-tools.md](docs/deploy-agent-tools.md#deploying-to-all-clients)) |
 | `ValidateAgentToolsPacletExtension[paclet]` | Validate an `"AgentTools"` paclet extension |
 | `DeployedAgentTools[]` | List all tracked deployments |
