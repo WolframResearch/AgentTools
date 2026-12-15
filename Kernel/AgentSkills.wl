@@ -155,12 +155,13 @@ toAgentSkillSource // beginDefinition;
 toAgentSkillSource[ spec_ ] :=
     toAgentSkillSource[ spec, None ];
 
-(* LLMSkill objects (read as raw data, so this also works for deserialized skills) *)
-toAgentSkillSource[ HoldPattern[ LLMSkill ][ as_Association ], default: _String | None ] :=
+(* LLMSkill objects (read as raw data, so this also works for deserialized skills; a generated SKILL.md gets the body
+   from skillDefinitionData) *)
+toAgentSkillSource[ skill: HoldPattern[ LLMSkill ][ as_Association ], default: _String | None ] :=
     With[ { dir = usableSkillLocation @ Lookup[ as, "Location", None ] },
         If[ StringQ @ dir,
             directorySkillSource[ dir, Lookup[ as, "Name" ], Lookup[ as, "Description" ] ],
-            generatedSkillSource[ as, default ]
+            generatedSkillSource[ skillDefinitionData @ skill, default ]
         ]
     ];
 
@@ -306,7 +307,9 @@ pacletSkillSource // endDefinition;
 (* ::Subsubsection::Closed:: *)
 (*definitionSkillSource*)
 definitionSkillSource // beginDefinition;
-definitionSkillSource[ HoldPattern[ LLMSkill ][ as_Association ], id_String ] := generatedSkillSource[ as, id ];
+definitionSkillSource[ skill: HoldPattern[ LLMSkill ][ _Association ], id_String ] :=
+    generatedSkillSource[ skillDefinitionData @ skill, id ];
+
 definitionSkillSource[ as_Association, id_String ] := generatedSkillSource[ as, id ];
 definitionSkillSource[ _, id_String ] := throwFailure[ "InvalidPacletSkillDefinition", id ];
 definitionSkillSource // endDefinition;

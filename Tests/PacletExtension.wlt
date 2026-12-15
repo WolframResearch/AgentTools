@@ -1100,6 +1100,42 @@ VerificationTest[
 
 (* ::**************************************************************************************************************:: *)
 (* ::Subsection::Closed:: *)
+(*Skill Bodies*)
+(* LLMFunctions 2.4 and later (Wolfram 16.0) do not store the body of LLMSkill[File[dir]] (only a "File" key), so the
+   body is taken from the "Body" property (GH#288) *)
+VerificationTest[
+    Wolfram`AgentTools`Common`skillDefinitionData @ LLMSkill @ File @ FileNameJoin @ {
+        $mockPacletSkills[ "Location" ], "AgentTools", "AgentSkills", "directory-skill"
+    },
+    KeyValuePattern @ {
+        "Name" -> "directory-skill",
+        "Body" -> "# Directory Skill\n\nRun `scripts/run.wls` and read `references/guide.md`."
+    },
+    SameTest -> MatchQ,
+    TestID   -> "skillDefinitionData-SkillDirectory-GH#288"
+]
+
+(* An LLMSkill[File[dir]] whose location is outside of the extension roots is generated from its fields, body included *)
+VerificationTest[
+    Wolfram`AgentTools`PacletExtension`Private`pacletSkillContent[
+        $mockPacletSkills,
+        "foreign-skill",
+        <| "Type" -> "File", "Path" -> FileNameJoin @ { $mockPacletSkills[ "Location" ], "AgentTools", "AgentSkills", "foreign-skill.wl" } |>,
+        LLMSkill @ File @ FileNameJoin @ { $mockPacletSkills[ "Location" ], "NotARoot", "foreign-skill" }
+    ],
+    <|
+        "Definition" -> <|
+            "Name"        -> "foreign-skill",
+            "Description" -> "A skill directory outside of the extension roots, which must never be used.",
+            "Body"        -> "# Foreign Skill\n\nThis file must not be installed."
+        |>
+    |>,
+    SameTest -> SameQ,
+    TestID   -> "pacletSkillContent-IgnoredLocation-SkillDirectory-GH#288"
+]
+
+(* ::**************************************************************************************************************:: *)
+(* ::Subsection::Closed:: *)
 (*resolvePacletSkill Failures*)
 VerificationTest[
     Wolfram`AgentTools`Common`catchTop @ Wolfram`AgentTools`Common`resolvePacletSkill[ "MockMCPPacletSkills/no-such-skill" ],

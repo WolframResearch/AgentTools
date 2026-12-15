@@ -75,7 +75,7 @@ Ad hoc names may not contain `/` or equal a built-in bundle name.
 
 | Form | Meaning |
 |------|---------|
-| `LLMSkill[...]` | If its `"Location"` is a skill directory, that directory is copied (including bundled files); otherwise a `SKILL.md` is generated from its fields |
+| `LLMSkill[...]` | If its `"Location"` is a skill directory, that directory is copied (including bundled files); otherwise a `SKILL.md` is generated from its fields (with LLMFunctions 2.4 and later, an `LLMSkill[File[dir]]` does not store its body, so it is invalid once `dir` is gone) |
 | `File[dir]` | A skill directory |
 | `"Publisher/Paclet/skill-name"` | A paclet-defined skill |
 | `"skill-name"` | A built-in skill (`"wolfram-agent-tools"`, `"wolfram-alpha"`, `"wolfram-debugging"`, `"wolfram-language"`, `"wolfram-notebooks"`, `"wolfram-paclets"`); other names fail with `AgentSkillNotFound` |

@@ -764,11 +764,7 @@ checkSkillDefinition[ paclet_PacletObject, name_String ] :=
 
         definition = Quiet @ loadPacletDefinitionFile[ paclet, "AgentSkills", name ];
 
-        data = Replace[ definition, {
-            HoldPattern[ LLMSkill ][ as_Association ] :> as,
-            as_Association :> as,
-            _ :> $Failed
-        } ];
+        data = skillDefinitionData @ definition;
 
         If[ ! AssociationQ @ data,
             Throw @ { skillDefinitionError[ name, "expected a SKILL.md file with name and description frontmatter, an LLMSkill, or an Association" ] }

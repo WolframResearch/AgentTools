@@ -16,9 +16,10 @@ $defaultBundleName = "AgentTools";
 $skillFileName     = "SKILL.md";
 
 (* Keys of an LLMSkill's data that are not part of a skill definition association: *)
-$nonDefinitionSkillKeys = { "Location", "Options", "LLMPacletVersion" };
+$nonDefinitionSkillKeys = { "Location", "File", "Options", "LLMPacletVersion" };
 
-(* LLMSkill data is read directly from the raw expression (never through LLMFunctions internals): *)
+(* LLMSkill data is read directly from the raw expression (never through LLMFunctions internals), except for the body
+   (see skillDefinitionData): *)
 $$llmSkill = HoldPattern[ LLMSkill ][ _Association ];
 
 (* ::**************************************************************************************************************:: *)
@@ -873,10 +874,17 @@ pacletSkillContent // endDefinition;
 (* ::**************************************************************************************************************:: *)
 (* ::Subsubsection::Closed:: *)
 (*skillDefinitionData*)
+(* The data of an LLMSkill always includes "Body": LLMSkill[File[dir]] stores a "File" key (the SKILL.md file) instead
+   of "Body" in LLMFunctions 2.4 and later (Wolfram 16.0), so the body is then taken from the "Body" property, which
+   reads it from that file ($Failed if the file is gone). *)
 skillDefinitionData // beginDefinition;
-skillDefinitionData[ HoldPattern[ LLMSkill ][ as_Association ] ] := as;
+
+skillDefinitionData[ skill: HoldPattern[ LLMSkill ][ as_Association ] ] :=
+    If[ KeyExistsQ[ as, "Body" ], as, <| as, "Body" -> Quiet @ skill[ "Body" ] |> ];
+
 skillDefinitionData[ as_Association ] := as;
 skillDefinitionData[ _ ] := $Failed;
+
 skillDefinitionData // endDefinition;
 
 (* ::**************************************************************************************************************:: *)

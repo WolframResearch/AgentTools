@@ -161,6 +161,16 @@ $permissionsEnforced = $OperatingSystem =!= "Windows" && Module[ { file, enforce
 
 ifPermissions = conditionalTest[ $permissionsEnforced ];
 
+(* LLMSkill[File[dir]] stores the body in LLMFunctions 2.3 (Wolfram 15.0), but in LLMFunctions 2.4 and later (Wolfram
+   16.0) it only stores a "File" key, and the "Body" property reads the body from that file (GH#288) *)
+$storedSkillBody = MatchQ[
+    LLMSkill @ File @ makeTestSkill[ skillTestDirectory[ ], "body-probe" ],
+    HoldPattern[ LLMSkill ][ KeyValuePattern[ "Body" -> _String ] ]
+];
+
+ifStoredSkillBody   = conditionalTest[ $storedSkillBody ];
+ifUnstoredSkillBody = conditionalTest[ ! $storedSkillBody ];
+
 (* The test's root is a fresh subdirectory, so that the backups made in its parent belong to this test only *)
 isolatedSkillsRoot[ ] := CreateDirectory @ FileNameJoin @ { skillTestDirectory[ ], "skills" };
 
@@ -441,7 +451,7 @@ VerificationTest[
 (* A location that no longer exists is ignored, and SKILL.md is generated from the fields. LLMFunctions reads
    "allowed-Tools" (sic), so a standard allowed-tools key ends up in the additional frontmatter; it is written back as
    allowed-tools, in its standard position. *)
-VerificationTest[
+ifStoredSkillBody @ VerificationTest[
     Module[ { dir, skill, source },
         dir = skillTestDirectory[ ];
         writeTestFile[
@@ -456,6 +466,20 @@ VerificationTest[
     { None, "---\nname: moved-skill\ndescription: Moved\nallowed-tools: Bash\nx-custom: 1\n---\n\nBody\n" },
     SameTest -> SameQ,
     TestID   -> "ToAgentSkillSource-LLMSkill-StaleLocation"
+]
+
+(* Where the body is not stored, it is gone with the location: the skill is invalid, instead of getting an empty body *)
+ifUnstoredSkillBody @ VerificationTest[
+    Module[ { dir, skill },
+        dir = skillTestDirectory[ ];
+        skill = LLMSkill @ File @ makeTestSkill[ dir, "moved-skill", "Body" ];
+        DeleteDirectory[ dir, DeleteContents -> True ];
+        catchTop @ toAgentSkillSource @ skill
+    ],
+    Failure[ "AgentTools::InvalidAgentSkill", _ ],
+    { AgentTools::InvalidAgentSkill },
+    SameTest -> MatchQ,
+    TestID   -> "ToAgentSkillSource-LLMSkill-StaleLocation-UnstoredBody-GH#288"
 ]
 
 (* ::**************************************************************************************************************:: *)
@@ -872,9 +896,14 @@ VerificationTest[
             "PacletVersion" -> "1.0.0",
             "Definition"    -> LLMSkill @ File @ dir
         |>;
-        { Keys @ source[ "Files" ], StringQ @ source[ "Files", "SKILL.md" ], source[ "SourceDirectory" ], source[ "Identifier" ] }
+        { Keys @ source[ "Files" ], source[ "Files", "SKILL.md" ], source[ "SourceDirectory" ], source[ "Identifier" ] }
     ],
-    { { "SKILL.md" }, True, None, "Paclet/paclet-llm-skill" },
+    {
+        { "SKILL.md" },
+        "---\nname: paclet-llm-skill\ndescription: A test skill named paclet-llm-skill\n---\n\nBody\n",
+        None,
+        "Paclet/paclet-llm-skill"
+    },
     SameTest -> SameQ,
     TestID   -> "ToAgentSkillSource-PacletSkill-LLMSkillLocationIgnored"
 ]
